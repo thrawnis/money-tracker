@@ -154,8 +154,9 @@ export default function BankSyncSettings({ status, onStatus: setStatus, accounts
     }
   };
 
+  // Every account's synced transactions are reviewed together; this opens at the chosen one.
   const review = (draftId: number) =>
-    navigate('/settings?tab=import', { state: { resumeDraftId: draftId } });
+    navigate('/bank-sync/review', { state: { focusDraftId: draftId } });
 
   if (!status) {
     return (

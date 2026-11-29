@@ -1,5 +1,7 @@
-import PayeeResolveInput, { type PayeeChoice } from '../components/PayeeResolveInput';
-import { Fragment, useCallback, useState, useEffect, type FormEvent } from 'react';
+import { type PayeeChoice } from '../components/PayeeResolveInput';
+import ImportReviewTables from '../components/ImportReviewTables';
+import { payeeChoicePayload } from '../utils/importReview';
+import { useCallback, useState, useEffect, type FormEvent } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { QRCodeSVG } from 'qrcode.react';
 import { usePageTitle } from '../hooks/usePageTitle';
@@ -15,7 +17,7 @@ import { useUnsavedChanges } from '../hooks/useUnsavedChanges';
 import {
   getTemplate, previewImport, importWithDuplicates,
   resumeImportDraft, updateImportDraft, deleteImportDraft,
-  getImportDrafts, IMPORT_DRAFTS_CHANGED, type PreviewResult, type NewRow, type DuplicateRow, type ImportDraftSummary,
+  IMPORT_DRAFTS_CHANGED, type PreviewResult,
 } from '../api/import';
 import { getCategories } from '../api/categories';
 import { getAuditLog, type AuditEntry, type GetAuditParams } from '../api/audit';
@@ -615,16 +617,6 @@ function ExportTab() {
 
 // ── Import Data ──
 
-// Splits review choices into the three things the import API takes.
-function payeeChoicePayload(choices: Record<string, PayeeChoice>) {
-  const entries = Object.entries(choices);
-  return {
-    payeeOverrides: Object.fromEntries(entries.flatMap(([raw, c]) => c.mode === 'existing' ? [[raw, c.payeeId]] : [])),
-    payeeNewNames: Object.fromEntries(entries.flatMap(([raw, c]) => c.mode === 'new' ? [[raw, c.name]] : [])),
-    rememberPayeeMappings: entries.filter(([, c]) => c.mode !== 'file' && c.remember).map(([raw]) => raw),
-  };
-}
-
 function ImportTab() {
   const location = useLocation();
   const navigate = useNavigate();
@@ -636,7 +628,6 @@ function ImportTab() {
   const [checkedDups, setCheckedDups] = useState<Set<number>>(new Set());
   // New rows (by file position) the user unticked — they won't be imported.
   const [excludedRows, setExcludedRows] = useState<Set<number>>(new Set());
-  const [fromBankSync, setFromBankSync] = useState(false);
   // One-line status shown above a review, e.g. what the previous bank sync
   // review imported before this one opened.
   const [notice, setNotice] = useState('');
@@ -681,6 +672,8 @@ function ImportTab() {
     setResult(null);
     return resumeImportDraft(id)
       .then(res => {
+        // Bank sync reviews have their own page: every account on one screen.
+        if (res.fromBankSync) { navigate('/bank-sync/review', { state: { focusDraftId: res.draftId } }); return; }
         setDraftId(res.draftId);
         setSourceName(res.fileName);
         setQifAccountId(res.accountId);
@@ -688,7 +681,6 @@ function ImportTab() {
         setPreview(res.preview);
         setCheckedDups(new Set(res.includeDuplicateIds));
         setExcludedRows(new Set(res.excludedRows ?? []));
-        setFromBankSync(!!res.fromBankSync);
         const choices: Record<string, PayeeChoice> = {};
         for (const [raw, payeeId] of Object.entries(res.payeeOverrides)) choices[raw] = { mode: 'existing', payeeId, remember: true };
         for (const [raw, name] of Object.entries(res.payeeNewNames ?? {})) choices[raw] = { mode: 'new', name, remember: true };
@@ -709,28 +701,6 @@ function ImportTab() {
     loadDraft(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [location.state]);
-
-  // Bank sync reviews run as a queue: once one account's batch is approved or
-  // discarded, the next account with synced transactions waiting opens
-  // straight away; when none are left, back to the Accounts page.
-  const goToNextSyncReview = async (done: string) => {
-    window.dispatchEvent(new Event(IMPORT_DRAFTS_CHANGED));
-    let next: ImportDraftSummary | undefined;
-    let remaining = 0;
-    try {
-      const waiting = (await getImportDrafts()).filter(d => d.fromBankSync);
-      next = waiting[0];
-      remaining = waiting.length;
-    } catch { /* fall through to Accounts */ }
-    if (!next) {
-      navigate('/accounts', { state: { notice: `${done ? `${done} ` : ''}All bank sync reviews are done.` } });
-      return;
-    }
-    setNotice(`${done ? `${done} ` : ''}Next: ${next.accountName}`
-      + (remaining > 1 ? ` (${remaining} accounts left to review).` : ' (the last one).'));
-    setFile(null);
-    await loadDraft(next.id);
-  };
 
   // Persist review progress (which duplicates are checked, payee resolutions)
   // as the user works, so an interruption loses at most a moment's work.
@@ -772,7 +742,6 @@ function ImportTab() {
       // Plain date+amount matches start ticked; likely ones unticked; strong ones are always skipped.
       setCheckedDups(new Set(res.defaultIncludeIds ?? []));
       setExcludedRows(new Set());
-      setFromBankSync(false);
       setPayeeChoices({});
       setDraftId(res.draftId ?? null);
       setStep('review');
@@ -804,14 +773,6 @@ function ImportTab() {
         excludeRows: Array.from(excludedRows),
       });
       setDraftId(null);
-      const into = accounts.find(a => a.id === effectiveAccountId)?.name;
-      const summary = `Imported ${res.imported} transaction${res.imported === 1 ? '' : 's'}${into ? ` into ${into}` : ''}.`;
-      // A clean bank sync import moves straight on to the next account; one
-      // with warnings stops on the results so they can be read first.
-      if (fromBankSync && !res.errors?.length) {
-        await goToNextSyncReview(summary);
-        return;
-      }
       setNotice('');
       setResult(res);
       setStep('done');
@@ -827,17 +788,11 @@ function ImportTab() {
   const handleDiscardDraft = async () => {
     if (draftId == null) { setStep('select'); setPreview(null); return; }
     const into = accounts.find(a => a.id === effectiveAccountId)?.name;
-    if (!(await confirmDialog(fromBankSync
-      ? `Discard these synced transactions${into ? ` for ${into}` : ''}? Nothing is lost: the next bank sync fetches them again.`
-      : 'Discard this staged import? The upload and your review choices will be permanently deleted.'))) return;
+    if (!(await confirmDialog(`Discard this staged import${into ? ` for ${into}` : ''}? The upload and your review choices will be permanently deleted.`))) return;
     try {
       await deleteImportDraft(draftId);
     } catch { /* best-effort */ }
-    if (fromBankSync) {
-      setDraftId(null);
-      await goToNextSyncReview(`Discarded the synced transactions${into ? ` for ${into}` : ''}.`);
-      return;
-    }
+    window.dispatchEvent(new Event(IMPORT_DRAFTS_CHANGED));
     setDraftId(null);
     setStep('select');
     setPreview(null);
@@ -867,48 +822,6 @@ function ImportTab() {
     });
   };
 
-  const [comparing, setComparing] = useState<Set<number>>(new Set());
-  const toggleCompare = (id: number) => {
-    setComparing(prev => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id); else next.add(id);
-      return next;
-    });
-  };
-
-  const toggleRow = (row: number) => {
-    setExcludedRows(prev => {
-      const next = new Set(prev);
-      if (next.has(row)) next.delete(row); else next.add(row);
-      return next;
-    });
-  };
-
-  // The category a new row will get, reflecting payee choices made here: a
-  // picked existing payee brings its default category; a new payee has none.
-  const rowCategory = (r: NewRow): string | null | undefined => {
-    if (r.fileCategory) return r.category;
-    const choice = payeeChoices[r.payee];
-    if (choice?.mode === 'existing') {
-      const id = payees.find(p => p.id === choice.payeeId)?.defaultCategoryId;
-      return id != null ? categoryLabels.get(id) : null;
-    }
-    if (choice?.mode === 'new') return null;
-    return r.category;
-  };
-
-  // The payee name a new row will end up with, when it differs from the raw
-  // text: a payee picked or created here, else a saved mapping rule's target.
-  const rowPayee = (r: NewRow): string | null => {
-    const choice = payeeChoices[r.payee];
-    const final = choice?.mode === 'existing' ? payees.find(p => p.id === choice.payeeId)?.name
-      : choice?.mode === 'new' ? choice.name
-        : r.mappedPayee;
-    return final && final.toLowerCase() !== r.payee.toLowerCase() ? final : null;
-  };
-
-  const choiceFor = (rawText: string): PayeeChoice => payeeChoices[rawText] ?? { mode: 'file', remember: true };
-
   const setPayeeChoice = (rawText: string, choice: PayeeChoice) => {
     setPayeeChoices(prev => ({ ...prev, [rawText]: choice }));
   };
@@ -928,15 +841,9 @@ function ImportTab() {
             <ul>{result.errors.map((e, i) => <li key={i}>{e}</li>)}</ul>
           </div>
         )}
-        {fromBankSync ? (
-          <button className={styles.btnPrimary} onClick={() => goToNextSyncReview('')}>
-            Continue to the next account
-          </button>
-        ) : (
-          <button className={styles.btnSecondary} onClick={() => { setStep('select'); setFile(null); setResult(null); }}>
-            Import Another File
-          </button>
-        )}
+        <button className={styles.btnSecondary} onClick={() => { setStep('select'); setFile(null); setResult(null); }}>
+          Import Another File
+        </button>
       </div>
     );
   }
@@ -944,13 +851,6 @@ function ImportTab() {
   if (step === 'review' && preview) {
     const newRows = preview.newRows ?? [];
     const dups = preview.duplicates;
-    // New rows and possible duplicates together, in file order.
-    const reviewItems: ({ kind: 'new'; row: number; r: NewRow } | { kind: 'dup'; row: number; d: DuplicateRow })[] = [
-      ...newRows.map(r => ({ kind: 'new' as const, row: r.row, r })),
-      ...dups.map(d => ({ kind: 'dup' as const, row: d.row ?? Number.MAX_SAFE_INTEGER, d })),
-    ].sort((a, b) => a.row - b.row);
-    const selectedCount = newRows.filter(r => !excludedRows.has(r.row)).length;
-    const allSelected = selectedCount === newRows.length;
     // The destination: the chosen/staged account, or — for a file whose rows
     // name their own accounts — every account the rows go to.
     const target = accounts.find(a => a.id === effectiveAccountId)?.name;
@@ -964,7 +864,7 @@ function ImportTab() {
             {destination ? <>Importing into {destination}</> : <>Reviewing import</>}
           </h3>
           <p className={styles.hint} style={{ marginTop: 2 }}>
-            {fromBankSync ? 'New transactions from bank sync' : sourceName ? <>From {sourceName}</> : null}
+            {sourceName ? <>From {sourceName}</> : null}
             {!target && fileAccounts.length > 1 && ' — accounts as named in the file'}
           </p>
         </div>
@@ -977,203 +877,18 @@ function ImportTab() {
           {draftId != null && <> This review is being saved automatically — it's safe to come back to later.</>}
         </p>
 
-        {preview.warnings && preview.warnings.length > 0 && (
-          <div className={styles.resultErrors}>
-            <div className={styles.resultErrorTitle}>Warnings:</div>
-            <ul>{preview.warnings.map((w, i) => <li key={i}>{w}</li>)}</ul>
-          </div>
-        )}
-
-        {preview.unmatchedPayees && preview.unmatchedPayees.length > 0 && (
-          <>
-            <p className={styles.hint}>
-              These payee names in the file don't match an existing payee. Type to search all your payees, create a new
-              payee with a name of your choosing, or leave the box empty to use the name from the file. Tick Remember
-              to apply the same choice automatically in future imports.
-            </p>
-            <table className={styles.dupTable}>
-              <thead>
-                <tr>
-                  <th>Raw name (from file)</th>
-                  <th>Resolve to</th>
-                  <th>Remember</th>
-                </tr>
-              </thead>
-              <tbody>
-                {preview.unmatchedPayees.map(u => {
-                  const choice = choiceFor(u.rawText);
-                  return (
-                    <tr key={u.rawText}>
-                      <td>{u.rawText}</td>
-                      <td>
-                        <PayeeResolveInput
-                          rawText={u.rawText}
-                          payees={payees}
-                          suggestions={u.suggestions}
-                          value={choice}
-                          onChange={c => setPayeeChoice(u.rawText, c)}
-                        />
-                        <span className={styles.hint}>
-                          {choice.mode === 'file' ? 'Uses the name from the file'
-                            : choice.mode === 'existing' ? 'Existing payee'
-                              : 'Will create this new payee'}
-                        </span>
-                      </td>
-                      <td>
-                        <input
-                          type="checkbox"
-                          aria-label={`Remember the choice for ${u.rawText}`}
-                          disabled={choice.mode === 'file'}
-                          checked={choice.mode !== 'file' && choice.remember}
-                          onChange={e => setPayeeChoice(u.rawText, { ...choice, remember: e.target.checked })}
-                        />
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </>
-        )}
-
-        {(newRows.length > 0 || dups.length > 0) && (
-          <>
-            <p className={styles.hint}>
-              <strong>{selectedCount + checkedDups.size}</strong> of {newRows.length + dups.length} transactions selected.
-              Untick any you don't want imported.
-              {dups.length > 0 && <> Rows that match a transaction already in the account are marked:{' '}
-                <strong>✓ Already imported</strong> (same bank transaction ID — always skipped),{' '}
-                <strong>⚠ Likely duplicate</strong> (same amount within a few days and the same payee, as it is now or as first imported — left unticked), or{' '}
-                <strong>Possible duplicate</strong> (same date and amount only — ticked, but check it). Use Compare to see the match.</>}
-              {fromBankSync && <> Unticked bank transactions won't be offered by later syncs; you can restore them under Accounts → Bank Sync.</>}
-            </p>
-            <div style={{ maxHeight: 520, overflowY: 'auto', marginBottom: 12 }}>
-              <table className={styles.dupTable}>
-                <thead>
-                  <tr>
-                    <th>
-                      <input
-                        type="checkbox"
-                        aria-label="Select all new transactions"
-                        checked={allSelected}
-                        ref={el => { if (el) el.indeterminate = selectedCount > 0 && !allSelected; }}
-                        onChange={() => setExcludedRows(allSelected ? new Set(newRows.map(r => r.row)) : new Set())}
-                        title="Selects the new transactions; possible duplicates are ticked one by one"
-                      />
-                    </th>
-                    <th>Date</th>
-                    {newRows.some(x => x.account) && effectiveAccountId == null && <th>Account</th>}
-                    <th>Payee</th>
-                    <th>Amount</th>
-                    <th>Category</th>
-                    <th>Memo</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {reviewItems.map(item => item.kind === 'new' ? (() => {
-                    const r = item.r;
-                    return (
-                    <tr key={`n${r.row}`} style={excludedRows.has(r.row) ? { opacity: 0.5 } : undefined}>
-                      <td>
-                        <input
-                          type="checkbox"
-                          aria-label={`Import ${r.date} ${r.payee}`}
-                          checked={!excludedRows.has(r.row)}
-                          onChange={() => toggleRow(r.row)}
-                        />
-                      </td>
-                      <td style={{ whiteSpace: 'nowrap' }}>{r.date}</td>
-                      {newRows.some(x => x.account) && effectiveAccountId == null && <td>{r.account}</td>}
-                      <td>
-                        {rowPayee(r) ? (
-                          <span title={`"${r.payee}" will be imported as "${rowPayee(r)}"`}>
-                            <span className={styles.hint} style={{ margin: 0 }}>{r.payee}</span>
-                            {' '}<span aria-label="becomes">→</span>{' '}
-                            <strong>{rowPayee(r)}</strong>
-                          </span>
-                        ) : r.payee}
-                        {r.transfer && <span className={styles.hint} style={{ margin: 0 }}> (transfer)</span>}
-                      </td>
-                      <td style={{ color: r.amount == null ? undefined : r.amount < 0 ? '#cc0000' : '#006600', whiteSpace: 'nowrap' }}>
-                        {r.amount == null ? <em>unreadable</em> : r.amount.toFixed(2)}
-                      </td>
-                      <td>{rowCategory(r) ?? <span className={styles.hint}>—</span>}</td>
-                      <td>{r.memo}</td>
-                    </tr>
-                    );
-                  })() : (() => {
-                    const d = item.d;
-                    const strong = d.strength === 'strong';
-                    const included = !strong && checkedDups.has(d.matchedTransactionId);
-                    const open = comparing.has(d.matchedTransactionId);
-                    return (
-                    <Fragment key={`d${d.matchedTransactionId}`}>
-                      <tr className={styles.dupRow} style={included ? undefined : { opacity: 0.75 }}>
-                        <td>
-                          <input
-                            type="checkbox"
-                            aria-label={`Import possible duplicate ${d.date} ${d.filePayee}`}
-                            checked={included}
-                            disabled={strong}
-                            title={strong ? 'Already imported — this exact bank transaction is in the account' : undefined}
-                            onChange={() => toggleDup(d.matchedTransactionId)}
-                          />
-                        </td>
-                        <td style={{ whiteSpace: 'nowrap' }}>{d.date}</td>
-                        {newRows.some(x => x.account) && effectiveAccountId == null && <td></td>}
-                        <td>
-                          {d.filePayee}
-                          <div className={styles.dupBadgeLine}>
-                            <span className={`${styles.dupBadge} ${d.strength === 'plain' ? styles.dupBadgePlain : ''} ${strong ? styles.dupBadgeStrong : ''}`}
-                              title={d.reason}>
-                              {strong ? '✓ Already imported' : d.strength === 'plain' ? 'Possible duplicate' : '⚠ Likely duplicate'}
-                            </span>
-                            <button
-                              type="button"
-                              className={styles.btnLink}
-                              aria-expanded={open}
-                              onClick={() => toggleCompare(d.matchedTransactionId)}
-                            >
-                              {open ? 'Hide' : 'Compare'}
-                            </button>
-                          </div>
-                        </td>
-                        <td style={{ color: d.amount < 0 ? '#cc0000' : '#006600', whiteSpace: 'nowrap' }}>{d.amount.toFixed(2)}</td>
-                        <td>{included ? <span className={styles.hint}>—</span> : <span className={styles.hint}>skipped</span>}</td>
-                        <td>{d.fileMemo}</td>
-                      </tr>
-                      {open && (
-                        <tr className={styles.dupCompare}>
-                          <td></td>
-                          <td colSpan={newRows.some(x => x.account) && effectiveAccountId == null ? 6 : 5}>
-                            <strong>Already in this account:</strong>{' '}
-                            {d.matchedDate ?? d.date} · {d.payee || '—'} · <span style={{ whiteSpace: 'nowrap' }}>{(d.matchedAmount ?? d.amount).toFixed(2)}</span>
-                            {' · '}{d.matchedCategory ?? 'Uncategorized'}
-                            {' · '}{d.matchedStatus}{d.matchedVoided ? ' (void)' : ''}
-                            {d.memo && <> · “{d.memo}”</>}
-                            {d.matchedOriginalPayee && (
-                              <div>
-                                <strong>First imported as:</strong> {d.matchedOriginalPayee}
-                                {d.matchedImportedDate && <> · {d.matchedImportedDate}</>}
-                                {d.matchedImportedFrom && <> · from {d.matchedImportedFrom}</>}
-                              </div>
-                            )}
-                            <div className={styles.hint}>
-                              {d.reason ? `${d.reason}.` : 'Same account, date and amount.'}{' '}
-                              {strong ? 'It will be skipped.'
-                                : 'Leave it unticked if this is the same transaction; tick it to import it as a separate one.'}
-                            </div>
-                          </td>
-                        </tr>
-                      )}
-                    </Fragment>
-                    );
-                  })())}
-                </tbody>
-              </table>
-            </div>
-          </>
-        )}
+        <ImportReviewTables
+          preview={preview}
+          payees={payees}
+          categoryLabels={categoryLabels}
+          payeeChoices={payeeChoices}
+          onPayeeChoice={setPayeeChoice}
+          checkedDups={checkedDups}
+          onToggleDup={toggleDup}
+          excludedRows={excludedRows}
+          onExcludedRows={setExcludedRows}
+          showAccountColumn={effectiveAccountId == null}
+        />
 
         {error && <div className={styles.error}>{error}</div>}
 
@@ -1221,9 +936,7 @@ function ImportTab() {
                 Discard
               </button>
               <span className={styles.hint}>
-                {fromBankSync
-                  ? 'Drop these synced transactions; the next bank sync fetches them again.'
-                  : 'Delete this staged import and your review choices.'}
+                Delete this staged import and your review choices.
               </span>
             </div>
           )}

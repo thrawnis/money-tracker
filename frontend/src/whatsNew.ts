@@ -17,6 +17,12 @@ export const WHATS_NEW_DAYS = 14;
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    date: '2026-11-29',
+    items: [
+      'Bank sync review now shows every account\'s synced transactions on one screen, grouped by account. Each account has its own Import button; once you import it, that account\'s transactions are greyed out and its button is disabled, so you can work through them in any order.',
+    ],
+  },
+  {
     date: '2026-11-24',
     items: [
       'Staying signed in on several devices is more reliable: if one device (say, a phone that lost its connection mid-refresh) needs to sign in again, your other devices are no longer signed out with it. Signing out — or signing out of all sessions — now takes effect immediately everywhere it should.',

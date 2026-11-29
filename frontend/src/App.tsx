@@ -10,6 +10,7 @@ import AccountForm from './pages/AccountForm';
 import BillsReminders from './pages/BillsReminders';
 import Reports from './pages/Reports';
 import Settings from './pages/Settings';
+import BankSyncReview from './pages/BankSyncReview';
 import Utilities from './pages/Utilities';
 import WhatsNew from './pages/WhatsNew';
 import Ask from './pages/Ask';
@@ -66,6 +67,7 @@ const router = createBrowserRouter(
         <Route path="all-transactions"        element={<AllTransactions />} />
         {/* Bank sync lives on the Accounts page now; old links land there. */}
         <Route path="bank-sync"               element={<Navigate to="/accounts#bank-sync" replace />} />
+        <Route path="bank-sync/review"        element={<BankSyncReview />} />
         <Route path="ious"                    element={<Ious />} />
         <Route path="utilities"               element={<Utilities />} />
         <Route path="settings"                element={<Settings />} />
