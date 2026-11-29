@@ -19,6 +19,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   {
     date: '2026-11-29',
     items: [
+      'Links in bank-sync emails now open the bank sync review directly. And if you open any Money Tracker link while signed out, you\'re taken to that page once you sign in, instead of the Dashboard.',
       'Bank sync review now shows every account\'s synced transactions on one screen, grouped by account. Each account has its own Import button; once you import it, that account\'s transactions are greyed out and its button is disabled, so you can work through them in any order.',
     ],
   },

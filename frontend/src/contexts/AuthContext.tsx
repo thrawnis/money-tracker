@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useCallback, type ReactNode } from 'react'
 import { setAccessToken } from '../api/client';
 import * as authApi from '../api/auth';
 import { AuthContext } from './auth-context';
+import { markSignedOut } from '../utils/finishSignIn';
 import type { AuthUser } from '../types/auth';
 
 
@@ -80,6 +81,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const logout = useCallback(async () => {
     try { await authApi.logout(); } catch { /* ignore */ }
+    markSignedOut();
     setAccessToken(null);
     setUser(null);
   }, []);

@@ -1,5 +1,6 @@
 import DialogHost from './components/DialogHost';
-import { createBrowserRouter, createRoutesFromElements, RouterProvider, Route, Navigate } from 'react-router-dom';
+import { createBrowserRouter, createRoutesFromElements, RouterProvider, Route, Navigate, useLocation } from 'react-router-dom';
+import { rememberReturnTo } from './utils/finishSignIn';
 import { AuthProvider } from './contexts/AuthContext';
 import { useAuth } from './contexts/auth-context';
 import Layout from './components/Layout';
@@ -31,8 +32,13 @@ import VerifyEmail from './pages/auth/VerifyEmail';
 // Combined auth guard + layout — useAuth is available because AuthProvider wraps RouterProvider
 function AppShell() {
   const { user, loading, logout } = useAuth();
+  const location = useLocation();
   if (loading) return <div style={{ padding: 40, textAlign: 'center' }}>Loading…</div>;
-  if (!user) return <Navigate to="/auth/login" replace />;
+  if (!user) {
+    // Come back here after signing in (e.g. a "Review" link from an email).
+    if (location.pathname !== '/') rememberReturnTo(location.pathname + location.search + location.hash);
+    return <Navigate to="/auth/login" replace />;
+  }
   // Accounts predating the timezone requirement are held here before anything
   // else renders. Deliberately not a route — there'd be a URL around it — and
   // deliberately not the only enforcement: the API returns 428 for these users

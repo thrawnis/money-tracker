@@ -4,7 +4,7 @@ import { useAuth } from '../../contexts/auth-context';
 import * as authApi from '../../api/auth';
 import { getDemoInfo } from '../../api/demo';
 import { passkeysSupported, getPasskey, passkeyErrorMessage } from '../../utils/webauthn';
-import { finishSignIn } from '../../utils/finishSignIn';
+import { finishSignIn, takeReturnTo } from '../../utils/finishSignIn';
 import styles from './Login.module.css';
 
 export default function Login() {
@@ -36,7 +36,7 @@ export default function Login() {
       // rotate the just-issued refresh token.
       const res = await authApi.login(demoEmail, 'Demo123456!!', false);
       signIn(res.accessToken ?? (await authApi.refreshTokens()).accessToken);
-      navigate('/');
+      navigate(takeReturnTo());
     } catch {
       setGlobalError('Failed to start demo. Please try again.');
     } finally {

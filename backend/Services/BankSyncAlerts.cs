@@ -33,6 +33,10 @@ public class BankSyncAlertQueue
 public class BankSyncAlertService(BankSyncAlertQueue queue, IServiceScopeFactory scopes, EmailSender sender, ILogger<BankSyncAlertService> logger)
     : BackgroundService
 {
+    // Every bank sync review is on one page (/bank-sync/review, all accounts).
+    private const string ReviewPath = "/bank-sync/review";
+    private const string ReviewText = "Review the synced transactions";
+
     private const int MaxListed = 15;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -79,7 +83,8 @@ public class BankSyncAlertService(BankSyncAlertQueue queue, IServiceScopeFactory
                     $"{x.acc.LinkedAccountName}: " + (details
                         ? Row(x.a)
                         : $"{(x.a.Amount < 0 ? "money out" : "money in")} of {limit} or more, dated {x.a.Date.ToString("ddd MMM d", EmailLayout.Us)}")),
-                    "/accounts#bank-sync", "Review under Accounts → Bank Sync");
+                    large.Any(x => x.acc.AutoImported is null) ? ReviewPath : "/accounts",
+                    large.Any(x => x.acc.AutoImported is null) ? ReviewText : "Open your accounts");
                 subjectParts.Add(large.Count == 1 ? "a large transaction" : $"{large.Count} large transactions");
             }
         }
@@ -95,7 +100,10 @@ public class BankSyncAlertService(BankSyncAlertQueue queue, IServiceScopeFactory
                 var lines = details
                     ? acc.Arrived.Take(MaxListed).Select(Row).Concat(n > MaxListed ? [$"…and {n - MaxListed} more"] : []).ToList()
                     : [$"{n} new transaction{(n == 1 ? "" : "s")} from bank sync"];
-                layout.Section(heading, lines, "/accounts#bank-sync", "Review under Accounts → Bank Sync");
+                // Waiting for review: straight to the review page. Already imported
+                // (approval off): to that account's register.
+                if (acc.AutoImported is null) layout.Section(heading, lines, ReviewPath, ReviewText);
+                else layout.Section(heading, lines, acc.LinkedAccountId is int id ? $"/accounts/{id}" : "/accounts", $"Open {acc.LinkedAccountName}");
             }
             var total = alert.Accounts.Sum(a => a.Arrived.Count);
             subjectParts.Add($"{total} new transaction{(total == 1 ? "" : "s")}");
@@ -104,7 +112,7 @@ public class BankSyncAlertService(BankSyncAlertQueue queue, IServiceScopeFactory
         if (layout.IsEmpty) return null;
         layout.Intro(alert.Accounts.Any(a => a.AutoImported is not null)
             ? "These were imported into your registers automatically (approval before importing is turned off in Accounts → Bank Sync)."
-            : "New transactions wait under Accounts → Bank Sync for your review before they reach your registers.");
+            : "New transactions wait for your review (Bank sync review) before they reach your registers.");
         var (text, html) = layout.Render(appUrl, EmailLayout.SettingsFooter);
         return ("Money Tracker: " + string.Join(", ", subjectParts), text, html);
     }
