@@ -46,6 +46,10 @@ public record BackupSnapshot
     public List<BRule> Rules { get; init; } = [];
     public List<BAccount> Accounts { get; init; } = [];
     public List<BTransaction> Transactions { get; init; } = [];
+    /// <summary>Investment trades (buys, sells, dividends…) and their chosen lots. Absent in older backups.</summary>
+    public List<BInvestmentTrade> InvestmentTrades { get; init; } = [];
+    /// <summary>Holdings the brokerage reported, day by day (bank sync). Absent in older backups.</summary>
+    public List<BHolding> Holdings { get; init; } = [];
     public List<BBill> Bills { get; init; } = [];
     public BIous Ious { get; init; } = new();
     public List<BReport> Reports { get; init; } = [];
@@ -60,10 +64,17 @@ public record BackupSnapshot
         ["iouPeople"] = Ious.People.Count, ["iouEntries"] = Ious.Entries.Count, ["iouPayments"] = Ious.Payments.Count,
         ["iouAllocations"] = Ious.Allocations.Count, ["reports"] = Reports.Count,
         ["valueHistory"] = Accounts.Sum(a => a.ValueHistory.Count), ["loans"] = Accounts.Count(a => a.Loan is not null),
+        ["investmentTrades"] = InvestmentTrades.Count, ["holdings"] = Holdings.Count,
     };
 }
 
 public record BInstitution(int Id, string Name);
+public record BLotPick(int LotTradeId, decimal Shares);
+public record BInvestmentTrade(int Id, int AccountId, DateOnly Date, InvestmentTradeType Type, string Symbol, string? Name,
+    decimal Shares, decimal? Price, decimal Fees, decimal? Amount, decimal? SplitRatio, DateOnly? AcquiredDate, string? Notes,
+    string? ImportKey, DateTime CreatedAt, List<BLotPick> LotPicks);
+public record BHolding(int AccountId, DateOnly Date, string Key, string? Symbol, string? Description,
+    decimal? Shares, decimal? MarketValue, decimal? CostBasis);
 public record BCategory(int Id, int? ParentId, string Name);
 public record BPayee(int Id, string Name, int? DefaultCategoryId, bool BlockAutoDefaultCategory);
 public record BRule(string Pattern, bool IsRegex, int TargetPayeeId);
@@ -153,6 +164,16 @@ public class BackupSnapshotBuilder(AppDbContext db, IEncryptionService encryptio
                 t.ImportedAt is null ? null : new BImported(D(t.ImportedPayeeEncrypted), D(t.ImportedMemoEncrypted), t.ImportedDate,
                     t.ImportedAmount, t.ImportExternalId, D(t.ImportSourceEncrypted), t.ImportedAt),
                 t.CreatedAt, t.UpdatedAt)));
+            var trades = await db.InvestmentTrades.AsNoTracking().Include(t => t.LotPicks)
+                .Where(t => t.UserId == uid && ids.Contains(t.AccountId)).OrderBy(t => t.Id).ToListAsync();
+            snap.InvestmentTrades.AddRange(trades.Select(t => new BInvestmentTrade(t.Id, t.AccountId, t.Date, t.Type,
+                D(t.SymbolEncrypted) ?? "", D(t.NameEncrypted), t.Shares, t.Price, t.Fees, t.Amount, t.SplitRatio, t.AcquiredDate,
+                D(t.NotesEncrypted), t.ImportKey, t.CreatedAt,
+                t.LotPicks.OrderBy(p => p.Id).Select(p => new BLotPick(p.LotTradeId, p.Shares)).ToList())));
+            snap.Holdings.AddRange((await db.HoldingSnapshots.AsNoTracking()
+                .Where(h => h.UserId == uid && ids.Contains(h.AccountId)).OrderBy(h => h.Id).ToListAsync())
+                .Select(h => new BHolding(h.AccountId, h.Date, D(h.HoldingKeyEncrypted) ?? "", D(h.SymbolEncrypted), D(h.DescriptionEncrypted),
+                    h.Shares, h.MarketValue, h.CostBasis)));
         }
 
         if (Has(BackupSections.Bills))

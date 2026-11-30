@@ -240,7 +240,8 @@ public partial class UserBackupService
         return section switch
         {
             BackupSections.Accounts => string.Join(", ", new[] { N("accounts", "account", "accounts"), N("transactions", "transaction", "transactions"),
-                N("splits", "split", "splits"), N("loans", "loan", "loans"), N("valueHistory", "balance record", "balance records") }),
+                N("splits", "split", "splits"), N("loans", "loan", "loans"), N("valueHistory", "balance record", "balance records"),
+                N("investmentTrades", "investment trade", "investment trades"), N("holdings", "holding record", "holding records") }),
             BackupSections.Categories => N("categories", "category", "categories"),
             BackupSections.Payees => $"{N("payees", "payee", "payees")}, {N("rules", "mapping rule", "mapping rules")}",
             BackupSections.Bills => N("bills", "bill", "bills"),

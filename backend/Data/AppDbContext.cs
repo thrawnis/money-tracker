@@ -36,6 +36,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<IouShareLink> IouShareLinks => Set<IouShareLink>();
     public DbSet<IouPaidNotice> IouPaidNotices => Set<IouPaidNotice>();
     public DbSet<HoldingSnapshot> HoldingSnapshots => Set<HoldingSnapshot>();
+    public DbSet<InvestmentTrade> InvestmentTrades => Set<InvestmentTrade>();
+    public DbSet<InvestmentLotPick> InvestmentLotPicks => Set<InvestmentLotPick>();
+    public DbSet<Security> Securities => Set<Security>();
+    public DbSet<SecurityPrice> SecurityPrices => Set<SecurityPrice>();
     public DbSet<LoanDetails> LoanDetails => Set<LoanDetails>();
     public DbSet<AiConversation> AiConversations => Set<AiConversation>();
     public DbSet<AiMessage> AiMessages => Set<AiMessage>();
@@ -270,6 +274,30 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             e.HasIndex(v => v.UserId);
         });
 
+        modelBuilder.Entity<InvestmentTrade>(e =>
+        {
+            e.HasOne(t => t.Account).WithMany().HasForeignKey(t => t.AccountId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(t => new { t.UserId, t.AccountId, t.Date });
+            e.Property(t => t.Type).HasConversion<string>().HasMaxLength(16);
+            e.Property(t => t.Shares).HasPrecision(20, 8);
+            e.Property(t => t.Price).HasPrecision(20, 6);
+            e.Property(t => t.SplitRatio).HasPrecision(20, 8);
+        });
+        modelBuilder.Entity<InvestmentLotPick>(e =>
+        {
+            e.HasOne(p => p.SellTrade).WithMany(t => t.LotPicks).HasForeignKey(p => p.SellTradeId).OnDelete(DeleteBehavior.Cascade);
+            // Deleting the purchase drops the pick; that part of the sale then comes from the oldest lots.
+            e.HasOne(p => p.LotTrade).WithMany().HasForeignKey(p => p.LotTradeId).OnDelete(DeleteBehavior.Cascade);
+            e.Property(p => p.Shares).HasPrecision(20, 8);
+        });
+        modelBuilder.Entity<Security>(e => e.HasIndex(x => x.Symbol).IsUnique());
+        modelBuilder.Entity<SecurityPrice>(e =>
+        {
+            e.HasOne(p => p.Security).WithMany().HasForeignKey(p => p.SecurityId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(p => new { p.SecurityId, p.Date }).IsUnique();
+            e.Property(p => p.Close).HasPrecision(20, 6);
+            e.Property(p => p.AdjClose).HasPrecision(20, 6);
+        });
         modelBuilder.Entity<HoldingSnapshot>(e =>
         {
             e.Property(h => h.Shares).HasPrecision(24, 8);

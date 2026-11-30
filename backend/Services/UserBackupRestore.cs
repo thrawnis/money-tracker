@@ -259,6 +259,8 @@ public class UserBackupRestore(AppDbContext db, IEncryptionService encryption, L
         }
         var restoredAcctIds = targets.Select(t => t.A.Id).ToList();
         await db.AccountValueSnapshots.Where(v => restoredAcctIds.Contains(v.AccountId)).ExecuteDeleteAsync();
+        await db.InvestmentTrades.Where(t => restoredAcctIds.Contains(t.AccountId)).ExecuteDeleteAsync();   // lot picks go with them
+        await db.HoldingSnapshots.Where(h => restoredAcctIds.Contains(h.AccountId)).ExecuteDeleteAsync();
         await db.LoanDetails.Where(l => restoredAcctIds.Contains(l.AccountId)).ExecuteDeleteAsync();
 
         // In with the backup's.
@@ -276,6 +278,29 @@ public class UserBackupRestore(AppDbContext db, IEncryptionService encryption, L
                 count++;
             }
             foreach (var v in b.ValueHistory) db.AccountValueSnapshots.Add(new AccountValueSnapshot { UserId = user.Id, AccountId = a.Id, Date = v.Date, Balance = v.Balance });
+            // Investment trades, with sells' chosen lots pointed at the restored purchases.
+            var tradeRows = new Dictionary<int, InvestmentTrade>();
+            foreach (var t in (snap.InvestmentTrades ?? []).Where(t => t.AccountId == b.Id))
+            {
+                var row = new InvestmentTrade
+                {
+                    UserId = user.Id, AccountId = a.Id, Date = t.Date, Type = t.Type, SymbolEncrypted = E(t.Symbol)!, NameEncrypted = E(t.Name),
+                    Shares = t.Shares, Price = t.Price, Fees = t.Fees, Amount = t.Amount, SplitRatio = t.SplitRatio, AcquiredDate = t.AcquiredDate,
+                    NotesEncrypted = E(t.Notes), ImportKey = t.ImportKey, CreatedAt = t.CreatedAt,
+                };
+                db.InvestmentTrades.Add(row);
+                tradeRows[t.Id] = row;
+            }
+            foreach (var t in (snap.InvestmentTrades ?? []).Where(t => t.AccountId == b.Id))
+                foreach (var p in t.LotPicks)
+                    if (tradeRows.TryGetValue(p.LotTradeId, out var lot))
+                        tradeRows[t.Id].LotPicks.Add(new InvestmentLotPick { LotTrade = lot, Shares = p.Shares });
+            foreach (var h in (snap.Holdings ?? []).Where(h => h.AccountId == b.Id))
+                db.HoldingSnapshots.Add(new HoldingSnapshot
+                {
+                    UserId = user.Id, AccountId = a.Id, Date = h.Date, HoldingKeyEncrypted = E(h.Key) ?? "",
+                    SymbolEncrypted = E(h.Symbol), DescriptionEncrypted = E(h.Description), Shares = h.Shares, MarketValue = h.MarketValue, CostBasis = h.CostBasis,
+                });
             if (b.Loan is BLoan l)
                 db.LoanDetails.Add(new LoanDetails
                 {

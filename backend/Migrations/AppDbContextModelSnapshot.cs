@@ -857,6 +857,103 @@ namespace MoneyTracker.Migrations
                     b.ToTable("Institutions");
                 });
 
+            modelBuilder.Entity("MoneyTracker.Models.InvestmentLotPick", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("LotTradeId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("SellTradeId")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal>("Shares")
+                        .HasPrecision(20, 8)
+                        .HasColumnType("numeric(20,8)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("LotTradeId");
+
+                    b.HasIndex("SellTradeId");
+
+                    b.ToTable("InvestmentLotPicks");
+                });
+
+            modelBuilder.Entity("MoneyTracker.Models.InvestmentTrade", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AccountId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateOnly?>("AcquiredDate")
+                        .HasColumnType("date");
+
+                    b.Property<decimal?>("Amount")
+                        .HasColumnType("numeric");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("date");
+
+                    b.Property<decimal>("Fees")
+                        .HasColumnType("numeric");
+
+                    b.Property<string>("ImportKey")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("NameEncrypted")
+                        .HasColumnType("text");
+
+                    b.Property<string>("NotesEncrypted")
+                        .HasColumnType("text");
+
+                    b.Property<decimal?>("Price")
+                        .HasPrecision(20, 6)
+                        .HasColumnType("numeric(20,6)");
+
+                    b.Property<decimal>("Shares")
+                        .HasPrecision(20, 8)
+                        .HasColumnType("numeric(20,8)");
+
+                    b.Property<decimal?>("SplitRatio")
+                        .HasPrecision(20, 8)
+                        .HasColumnType("numeric(20,8)");
+
+                    b.Property<string>("SymbolEncrypted")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AccountId");
+
+                    b.HasIndex("UserId", "AccountId", "Date");
+
+                    b.ToTable("InvestmentTrades");
+                });
+
             modelBuilder.Entity("MoneyTracker.Models.IouAllocation", b =>
                 {
                     b.Property<int>("Id")
@@ -1388,6 +1485,78 @@ namespace MoneyTracker.Migrations
                     b.HasIndex("UserId");
 
                     b.ToTable("ScheduledTransactions");
+                });
+
+            modelBuilder.Entity("MoneyTracker.Models.Security", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Exchange")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("LastError")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<DateTime?>("LastFetchedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Name")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateOnly?>("PricesFrom")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly?>("PricesThrough")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Symbol")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Symbol")
+                        .IsUnique();
+
+                    b.ToTable("Securities");
+                });
+
+            modelBuilder.Entity("MoneyTracker.Models.SecurityPrice", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal?>("AdjClose")
+                        .HasPrecision(20, 6)
+                        .HasColumnType("numeric(20,6)");
+
+                    b.Property<decimal>("Close")
+                        .HasPrecision(20, 6)
+                        .HasColumnType("numeric(20,6)");
+
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("date");
+
+                    b.Property<int>("SecurityId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SecurityId", "Date")
+                        .IsUnique();
+
+                    b.ToTable("SecurityPrices");
                 });
 
             modelBuilder.Entity("MoneyTracker.Models.SimpleFinAccount", b =>
@@ -1973,6 +2142,36 @@ namespace MoneyTracker.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("MoneyTracker.Models.InvestmentLotPick", b =>
+                {
+                    b.HasOne("MoneyTracker.Models.InvestmentTrade", "LotTrade")
+                        .WithMany()
+                        .HasForeignKey("LotTradeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("MoneyTracker.Models.InvestmentTrade", "SellTrade")
+                        .WithMany("LotPicks")
+                        .HasForeignKey("SellTradeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("LotTrade");
+
+                    b.Navigation("SellTrade");
+                });
+
+            modelBuilder.Entity("MoneyTracker.Models.InvestmentTrade", b =>
+                {
+                    b.HasOne("MoneyTracker.Models.Account", "Account")
+                        .WithMany()
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Account");
+                });
+
             modelBuilder.Entity("MoneyTracker.Models.IouAllocation", b =>
                 {
                     b.HasOne("MoneyTracker.Models.IouEntry", "Entry")
@@ -2184,6 +2383,17 @@ namespace MoneyTracker.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("MoneyTracker.Models.SecurityPrice", b =>
+                {
+                    b.HasOne("MoneyTracker.Models.Security", "Security")
+                        .WithMany()
+                        .HasForeignKey("SecurityId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Security");
+                });
+
             modelBuilder.Entity("MoneyTracker.Models.SimpleFinAccount", b =>
                 {
                     b.HasOne("MoneyTracker.Models.SimpleFinConnection", "Connection")
@@ -2340,6 +2550,11 @@ namespace MoneyTracker.Migrations
             modelBuilder.Entity("MoneyTracker.Models.Institution", b =>
                 {
                     b.Navigation("Accounts");
+                });
+
+            modelBuilder.Entity("MoneyTracker.Models.InvestmentTrade", b =>
+                {
+                    b.Navigation("LotPicks");
                 });
 
             modelBuilder.Entity("MoneyTracker.Models.Payee", b =>
