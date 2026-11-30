@@ -90,6 +90,9 @@ services:
       # Address used for links in emails (defaults to the first FIDO2_ORIGIN)
       App__Url: ${APP_URL:-}
       # AI (see .env.example): one AI server for the assistant and receipt scanning…
+      # Investment prices (Tiingo end-of-day API; free key at tiingo.com). Blank = values come from bank sync / your trades.
+      Prices__ApiKey: ${PRICE_API_KEY:-}
+      Prices__BaseUrl: ${PRICE_BASE_URL:-}
       Ai__Provider: ${AI_PROVIDER:-}
       Ai__BaseUrl: ${AI_BASE_URL:-}
       Ai__ApiKey: ${AI_API_KEY:-}

@@ -205,6 +205,13 @@ builder.Services.AddScoped<BackupSnapshotBuilder>();
 builder.Services.AddScoped<UserBackupService>();
 builder.Services.AddScoped<UserBackupRestore>();
 builder.Services.AddHostedService<DailyBackupService>();
+// Investment prices (Tiingo; PRICE_API_KEY in .env).
+builder.Services.AddHttpClient(PriceClient.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(60));
+builder.Services.AddScoped<PriceClient>();
+builder.Services.AddScoped<PriceService>();
+builder.Services.AddScoped<InvestmentPortfolio>();
+builder.Services.AddSingleton<PriceRefreshQueue>();
+builder.Services.AddHostedService<PriceRefreshService>();
 builder.Services.AddScoped<AiAssistant>();
 builder.Services.AddHttpClient(AiAssistant.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(180));
 builder.Services.AddSingleton<EmailSender>();
