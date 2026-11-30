@@ -151,7 +151,7 @@ public class InvestmentPortfolio(AppDbContext db, IEncryptionService encryption)
     /// holdings and cash from the bank's daily records. Points are daily for up to
     /// six months, weekly up to three years, then month ends; always ending today.
     /// </summary>
-    public async Task<(List<DateOnly> Dates, List<decimal?> Value, List<decimal?> Cost)> HistoryAsync(
+    public async Task<(List<DateOnly> Dates, List<decimal?> Value, List<decimal?> Cost, List<(string Account, DateOnly Since)> LateStarts)> HistoryAsync(
         ApplicationUser user, DateOnly from, DateOnly to, int? accountId = null, string? symbol = null)
     {
         var data = await LoadAsync(user, accountId, from);
@@ -166,7 +166,7 @@ public class InvestmentPortfolio(AppDbContext db, IEncryptionService encryption)
             : [];
         var firstBank = bankDaily.Select(h => h.Date).Concat(valueDaily.Select(v => v.Date)).DefaultIfEmpty(DateOnly.MaxValue).Min();
         var start = new[] { from, Min(firstTrade, firstBank) }.Max();
-        if (start > to) return ([], [], []);
+        if (start > to) return ([], [], [], []);
 
         var dates = Sample(start, to);
         var dek = user.EncryptedDataKey;
@@ -213,7 +213,19 @@ public class InvestmentPortfolio(AppDbContext db, IEncryptionService encryption)
             value.Add(any ? Math.Round(v, 2) : null);
             cost.Add(any ? Math.Round(c, 2) : null);
         }
-        return (dates, value, cost);
+        // Accounts whose records begin after the chart does (bank sync started recording later):
+        // their value only joins the line from then, which can look like a jump.
+        var late = new List<(string, DateOnly)>();
+        foreach (var acc in data.Accounts)
+        {
+            var firsts = positions.Where(p => p.AccountId == acc.Id && p.Ledger != null)
+                .SelectMany(p => data.Trades[(p.AccountId, p.Symbol)]).Select(t => t.Date)
+                .Concat(bankDaily.Where(h => h.AccountId == acc.Id).Select(h => h.Date))
+                .Concat(valueDaily.Where(v => v.AccountId == acc.Id).Select(v => v.Date)).ToList();
+            var hasTrades = data.Trades.Keys.Any(k => k.AccountId == acc.Id);
+            if (!hasTrades && firsts.Count > 0 && firsts.Min() > dates[0]) late.Add((acc.Name, firsts.Min()));
+        }
+        return (dates, value, cost, late);
     }
 
     public static decimal? CloseOn(List<(DateOnly Date, decimal Close, decimal? Adj)>? prices, DateOnly d)

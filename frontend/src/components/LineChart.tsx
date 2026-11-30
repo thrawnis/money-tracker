@@ -16,6 +16,8 @@ interface Props {
   height?: number;
   /** Accessible summary of what the chart shows. */
   label: string;
+  /** Start the axis at $0 (balances, totals). Off for prices, where the movement is the point. */
+  zeroBaseline?: boolean;
 }
 
 const PAD = { top: 10, right: 12, bottom: 24, left: 64 };
@@ -27,9 +29,12 @@ const money = (n: number) =>
 const compact = (n: number) =>
   new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', notation: 'compact', maximumFractionDigits: 1 }).format(n);
 
-const day = (d: string, withYear: boolean) =>
-  new Date(d + 'T00:00:00').toLocaleDateString('en-US',
-    withYear ? { month: 'short', day: 'numeric', year: 'numeric' } : { month: 'short', year: '2-digit' });
+const day = (d: string, withYear: boolean) => {
+  const dt = new Date(d + 'T00:00:00');
+  if (withYear) return dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  // "Nov '21", so a two-digit year isn't read as a day of the month.
+  return `${dt.toLocaleDateString('en-US', { month: 'short' })} '${String(dt.getFullYear()).slice(2)}`;
+};
 
 /** Round tick values: 1, 2, 2.5 or 5 times a power of ten, about `count` of them. */
 function niceTicks(min: number, max: number, count = 5): number[] {
@@ -48,7 +53,7 @@ function niceTicks(min: number, max: number, count = 5): number[] {
  * grid, direct labels at the line ends, a legend for 2+ series, and a
  * crosshair tooltip showing every series at the hovered date.
  */
-export default function LineChart({ dates, series, height = 260, label }: Props) {
+export default function LineChart({ dates, series, height = 260, label, zeroBaseline = true }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(600);
   const [hover, setHover] = useState<number | null>(null);
@@ -68,12 +73,12 @@ export default function LineChart({ dates, series, height = 260, label }: Props)
 
   const { ticks, y } = useMemo(() => {
     const all = series.flatMap(s => s.values).filter((v): v is number => v != null);
-    const lo = Math.min(0, ...all);
-    const hi = Math.max(0, ...all);
+    const lo = zeroBaseline ? Math.min(0, ...all) : Math.min(...all);
+    const hi = zeroBaseline ? Math.max(0, ...all) : Math.max(...all);
     const t = niceTicks(lo, hi);
     const t0 = t[0], t1 = t[t.length - 1];
     return { ticks: t, y: (v: number) => PAD.top + plotH - ((v - t0) / (t1 - t0 || 1)) * plotH };
-  }, [series, plotH]);
+  }, [series, plotH, zeroBaseline]);
 
   const x = (i: number) => PAD.left + (dates.length <= 1 ? plotW / 2 : (i / (dates.length - 1)) * plotW);
 

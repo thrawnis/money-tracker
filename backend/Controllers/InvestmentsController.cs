@@ -57,6 +57,9 @@ public class InvestmentsController(
         var yearAgo = today.AddYears(-1);
 
         var held = data.Positions.Where(p => p.Shares != 0 || p.Source == "bank").ToList();
+        // Holdings that arrived through bank sync (or older trades) without prices yet: fetch them soon.
+        var unpriced = held.Select(p => p.Symbol).Where(sym => PriceService.LooksLikeTicker(sym) && !data.Securities.ContainsKey(sym)).Distinct().ToArray();
+        if (unpriced.Length > 0) await WantPricesAsync(unpriced);
         var totalValue = held.Sum(p => p.Value ?? 0) + data.Cash.Values.Sum();
         var costKnown = held.Where(p => p.Cost != null).ToList();
         var realized = data.Positions.Where(p => p.Ledger != null).SelectMany(p => p.Ledger!.Realized).ToList();
@@ -117,13 +120,14 @@ public class InvestmentsController(
         var user = await CurrentUserAsync();
         if (user is null) return Unauthorized();
         var today = Today(user);
-        var (dates, value, cost) = await portfolio.HistoryAsync(user, PeriodStart(period, today), today, accountId,
+        var (dates, value, cost, late) = await portfolio.HistoryAsync(user, PeriodStart(period, today), today, accountId,
             symbol is null ? null : PriceService.Normalize(symbol));
         var first = value.FirstOrDefault(v => v != null);
         var last = value.LastOrDefault(v => v != null);
         return Ok(new
         {
             dates, value, cost,
+            lateStarts = late.Select(l => new { account = l.Account, since = l.Since }),
             change = first is decimal f && last is decimal l ? Math.Round(l - f, 2) : (decimal?)null,
             changePct = first is decimal f2 && f2 != 0 && last is decimal l2 ? Math.Round((l2 - f2) / f2 * 100, 2) : (decimal?)null,
         });

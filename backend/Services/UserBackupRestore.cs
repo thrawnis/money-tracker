@@ -309,8 +309,9 @@ public class UserBackupRestore(AppDbContext db, IEncryptionService encryption, L
                     AutoCharges = l.AutoCharges, AutoChargesFrom = l.AutoChargesFrom,
                     InterestCategoryId = await CatAsync(l.InterestCategoryId), EscrowCategoryId = await CatAsync(l.EscrowCategoryId),
                 });
-            if (mode == "replace") lines.Add($"\"{a.Name}\": {count} transaction{(count == 1 ? "" : "s")} restored.");
-            else lines.Add($"\"{a.Name}\": {count} transaction{(count == 1 ? "" : "s")}.");
+            var tradesNote = tradeRows.Count > 0 ? $", {tradeRows.Count} investment trade{(tradeRows.Count == 1 ? "" : "s")}" : "";
+            if (mode == "replace") lines.Add($"\"{a.Name}\": {count} transaction{(count == 1 ? "" : "s")}{tradesNote} restored.");
+            else lines.Add($"\"{a.Name}\": {count} transaction{(count == 1 ? "" : "s")}{tradesNote}.");
         }
         await db.SaveChangesAsync();
         foreach (var key in txMap.Keys.ToList()) txMap[key] = created[key].Id;

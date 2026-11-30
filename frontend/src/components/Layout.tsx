@@ -78,6 +78,9 @@ export default function Layout({ onLogout }: Props) {
           <NavLink to="/all-transactions" className={navItem} onClick={closeSidebar}>
             Transactions
           </NavLink>
+          <NavLink to="/investments" className={navItem} onClick={closeSidebar}>
+            Investments
+          </NavLink>
           <NavLink to="/ious" className={navItem} onClick={closeSidebar}>
             IOUs
           </NavLink>

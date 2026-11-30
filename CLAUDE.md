@@ -64,6 +64,7 @@ Sensitive fields are encrypted with AES-256-GCM using a **per-user Data Encrypti
 - `Transaction.ImportedPayeeEncrypted`, `Transaction.ImportedMemoEncrypted`, `Transaction.ImportSourceEncrypted` (as-imported originals; `ImportedDate`/`ImportedAmount`/`ImportExternalId` are plain)
 - `ApplicationUser.PaymentMethodsEncrypted`, `IouPerson.EmailEncrypted`, `ApplicationUser.BackupKeyEncrypted` (the per-user 7z backup password)
 - `AiConversation.TitleEncrypted`, `AiMessage.ContentEncrypted`, `AiProposal.PayloadEncrypted`, `AiProposal.ResultEncrypted`
+- `InvestmentTrade.SymbolEncrypted`, `InvestmentTrade.NameEncrypted`, `InvestmentTrade.NotesEncrypted` (shares, prices, amounts plaintext; market data in `Security`/`SecurityPrice` is public and plaintext, never linked to a user)
 
 Because payee and category names are encrypted, **DB-level unique constraints are impossible** for those fields — uniqueness is enforced by loading all records and comparing in memory after decryption.
 
@@ -102,6 +103,9 @@ Every imported or bank-synced transaction keeps its as-imported details (`Transa
 
 ### Backups & Restore
 Daily per-user backups (`DailyBackupService`, 7:45 pm Pacific, before the nightly sync) are verified AES-256 7z files of a plain-values `BackupSnapshot` (`BackupSnapshotBuilder`), stored by `UserBackupService` (7-Zip CLI; keep 7). `UserBackupRestore` applies a snapshot selectively inside ONE DB transaction, after a "before-restore" backup. **When adding a new kind of user data, add it to the snapshot and to the restore**, or backups silently won't cover it. Keep restores all-or-nothing and transfer pairs intact; the round-trip tests (backup → change → restore → compare) must stay exact.
+
+### Investments
+`InvestmentTrade` rows (per account; sells carry `InvestmentLotPick`s) are turned into lots, cost basis, realized gains and dividends by the pure `InvestmentLedger` (chosen lots, then FIFO; splits; long-term > 1 year) — change the maths there, with its unit tests. `InvestmentPortfolio` merges trades with bank-reported `HoldingSnapshot`s and prices from `PriceService` (Tiingo, `PRICE_API_KEY`; refreshed by `PriceRefreshService`, kicked via `PriceRefreshQueue`). CSV import goes through `InvestmentCsvParser`; `ImportKey` fingerprints keep re-imports from duplicating.
 
 ### Loans
 `LoanDetails` (per Loan account) drive the loan panel and automatic interest/escrow charges. `LoanService.SyncAsync` recomputes a loan's charges (transactions with `LoanChargeForTransactionId`, cascade-deleted with their payment) from scratch in date order; `AutoLoanChargesFilter` runs it after every successful write request and the bill posting service after posting, so new write paths don't need their own hook. Don't hand-maintain charge rows elsewhere.

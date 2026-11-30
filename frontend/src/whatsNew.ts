@@ -17,6 +17,15 @@ export const WHATS_NEW_DAYS = 14;
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    date: '2026-11-30',
+    items: [
+      'New Investments page: every stock, ETF and fund you own across your investment accounts, with shares, current price and value, cost basis, gain or loss, today\'s change and your allocation. Charts show your portfolio\'s value against what you paid over any period from a week to all time.',
+      'Record buys, sells, dividends (cash or reinvested), stock splits and transfers, or import them from your brokerage\'s CSV export. When you sell, choose which purchases the shares come from, or let the oldest go first.',
+      'Each holding has its own page: its price trend over any period with the return and 52-week range, your open purchase lots with their gain and whether they\'re long- or short-term, and your past sales and dividends. The Gains & income tab totals realized gains (short and long term) and dividends by year.',
+      'Holdings your brokerage reports through bank sync appear automatically, alongside any trades you record. Daily market prices and full price history appear once the server has a price service key set up.',
+    ],
+  },
+  {
     date: '2026-11-29',
     items: [
       'Links in bank-sync emails now open the bank sync review directly. And if you open any Money Tracker link while signed out, you\'re taken to that page once you sign in, instead of the Dashboard.',

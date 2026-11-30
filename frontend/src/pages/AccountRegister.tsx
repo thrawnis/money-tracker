@@ -1,7 +1,7 @@
 import HoldingsPanel from '../components/HoldingsPanel';
 import LoanPanel from '../components/LoanPanel';
 import { Fragment, useEffect, useState, useCallback, useRef, useLayoutEffect } from 'react';
-import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { getAccount, getAccounts } from '../api/accounts';
 import { useDeleteAccountFlow } from '../hooks/useDeleteAccountFlow';
@@ -1557,6 +1557,11 @@ export default function AccountRegister() {
         </div>
       </div>
 
+      {account?.type === 'Investment' && (
+        <p style={{ margin: '0 0 10px', fontSize: 13.5 }}>
+          <Link to={`/investments?account=${account.id}`}>Holdings, gains and price trends for this account →</Link>
+        </p>
+      )}
       {account?.type === 'Investment' && <HoldingsPanel accountId={account.id} />}
       {account?.type === 'Loan' && (
         <LoanPanel key={account.id} accountId={account.id} accountName={account.name} categories={categories} onChanged={() => void reloadLoadedPages()} />
