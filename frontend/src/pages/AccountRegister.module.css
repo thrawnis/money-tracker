@@ -675,3 +675,13 @@
   display: inline-block; background: var(--c-336699); color: var(--c-ffffff); font-size: 10px; font-weight: 700;
   letter-spacing: 0.3px; border-radius: 2px; padding: 1px 4px; margin-right: 4px;
 }
+
+/* Opening balance: the first row of the account's history (not a transaction). */
+.openingRow td { background: var(--c-f5f7fa); border-top: 1px dashed var(--c-c5d4e0); }
+.openingHint { font-size: 12px; color: var(--c-777777); }
+.openingAmount {
+  background: none; border: 1px dashed transparent; border-radius: 3px; padding: 1px 4px; margin: -2px -5px;
+  font: inherit; font-weight: inherit; cursor: pointer;
+}
+.openingAmount:hover, .openingAmount:focus-visible { border-color: var(--c-336699); }
+.openingInput { width: 110px; text-align: right; padding: 3px 6px; border: 1.5px solid var(--c-336699); border-radius: 3px; font-size: 13px; }

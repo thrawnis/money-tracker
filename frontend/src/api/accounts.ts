@@ -13,6 +13,10 @@ export const createAccount = (data: Omit<Account, 'id' | 'createdAt'>) =>
 export const updateAccount = (id: number, data: Partial<Account>) =>
   api.put<Account>(`/accounts/${id}`, data).then(r => r.data);
 
+/** Sets the opening balance (the first row of the register). */
+export const setOpeningBalance = (id: number, openingBalance: number) =>
+  api.put<Account>(`/accounts/${id}/opening-balance`, { openingBalance }).then(r => r.data);
+
 // exportToken travels in a header, not the query string, so it never lands in
 // server access logs or browser history.
 export const deleteAccount = (id: number, exportToken: string, note?: string) =>

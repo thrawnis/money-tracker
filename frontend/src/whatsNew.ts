@@ -17,6 +17,12 @@ export const WHATS_NEW_DAYS = 14;
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    date: '2026-12-02',
+    items: [
+      'Each account\'s opening balance now appears as the first row of its register, dated just before the first transaction. Click the amount to change it; the account\'s balance and every running balance update to match. (It isn\'t a transaction, so it doesn\'t show up as income or spending in reports.)',
+    ],
+  },
+  {
     date: '2026-11-30',
     items: [
       'New Investments page: every stock, ETF and fund you own across your investment accounts, with shares, current price and value, cost basis, gain or loss, today\'s change and your allocation. Charts show your portfolio\'s value against what you paid over any period from a week to all time.',

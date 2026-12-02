@@ -192,6 +192,30 @@ public class AccountsController(
         return Ok(MapAccount(account, user.EncryptedDataKey));
     }
 
+    public record OpeningBalanceDto(decimal OpeningBalance);
+
+    /// <summary>
+    /// Changes an account's opening balance (shown as the first row of its register).
+    /// Every balance, running balance and report reads it, so nothing else changes.
+    /// </summary>
+    [HttpPut("{id}/opening-balance")]
+    public async Task<IActionResult> SetOpeningBalance(int id, OpeningBalanceDto dto)
+    {
+        var userId = GetUserId();
+        if (userId is null) return Unauthorized();
+        var account = await db.Accounts.Include(a => a.Institution).FirstOrDefaultAsync(a => a.Id == id && a.UserId == userId);
+        if (account is null) return NotFound();
+        if (Math.Abs(dto.OpeningBalance) > 1_000_000_000_000m) return BadRequest(new { message = "That amount is too large." });
+        var user = await userManager.FindByIdAsync(userId);
+        if (user is null) return Unauthorized();
+
+        var before = account.OpeningBalance;
+        account.OpeningBalance = Math.Round(dto.OpeningBalance, 2, MidpointRounding.AwayFromZero);
+        await db.SaveChangesAsync();
+        await audit.LogAsync("UPDATE", "Account", id, new { openingBalance = new { before, after = account.OpeningBalance } });
+        return Ok(MapAccount(account, user.EncryptedDataKey));
+    }
+
     [HttpDelete("{id}")]
     public async Task<IActionResult> Delete(int id, [FromHeader(Name = "X-Export-Token")] string exportToken, [FromQuery] string? note)
     {

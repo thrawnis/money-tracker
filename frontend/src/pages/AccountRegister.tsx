@@ -3,7 +3,7 @@ import LoanPanel from '../components/LoanPanel';
 import { Fragment, useEffect, useState, useCallback, useRef, useLayoutEffect } from 'react';
 import { Link, useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { usePageTitle } from '../hooks/usePageTitle';
-import { getAccount, getAccounts } from '../api/accounts';
+import { getAccount, getAccounts, setOpeningBalance } from '../api/accounts';
 import { useDeleteAccountFlow } from '../hooks/useDeleteAccountFlow';
 import { getTransactions, createTransaction, updateTransaction, updateTransactionStatus, updateTransactionVoided, deleteTransaction, createTransfer, bulkSetCategory } from '../api/transactions';
 import CategoryAutocomplete from '../components/CategoryAutocomplete';
@@ -138,6 +138,9 @@ export default function AccountRegister() {
   const [searchParams, setSearchParams] = useSearchParams();
 
   const [account, setAccount] = useState<Account | null>(null);
+  // The opening balance row's amount while it's being edited (null = not editing).
+  const [openingDraft, setOpeningDraft] = useState<string | null>(null);
+  const [openingBusy, setOpeningBusy] = useState(false);
   const [allAccounts, setAllAccounts] = useState<Account[]>([]);
   const [institutions, setInstitutions] = useState<Institution[]>([]);
   const [showEditModal, setShowEditModal] = useState(false);
@@ -1312,6 +1315,71 @@ export default function AccountRegister() {
     </tr>
   );
 
+  // ── Opening balance ──
+  // Shown as the first row of the account's history (once the oldest
+  // transactions are loaded, sorted by date, with no filters), dated the day
+  // before the first transaction. Clicking its amount edits the account's
+  // opening balance; every balance, report and running balance follows it.
+  const filtersActive = Object.values(appliedFilters).some(v => v !== undefined && v !== '' && v !== null && !(Array.isArray(v) && v.length === 0));
+  const oldestTx = restTxs.length === 0 ? null : (isChronologicalAsc ? restTxs[0] : restTxs[restTxs.length - 1]);
+  const openingDate = (() => {
+    if (!oldestTx) return null;
+    const d = new Date(oldestTx.date + 'T00:00:00');
+    d.setDate(d.getDate() - 1);
+    return d.toLocaleDateString('en-CA');
+  })();
+  const saveOpening = async () => {
+    if (!account || openingDraft === null) return;
+    const value = Number(openingDraft.replace(/[$,\s]/g, ''));
+    if (openingDraft.trim() === '' || !Number.isFinite(value)) { setError('Enter the opening balance as a number, e.g. 1250.00 or -300.'); return; }
+    if (Math.round(value * 100) === Math.round(account.openingBalance * 100)) { setOpeningDraft(null); return; }
+    setOpeningBusy(true);
+    try {
+      const updated = await setOpeningBalance(account.id, value);
+      setAccount(updated);
+      setOpeningDraft(null);
+      reload();
+    } catch (err) {
+      setError((err as { response?: { data?: { message?: string } } })?.response?.data?.message ?? 'Failed to change the opening balance.');
+    } finally { setOpeningBusy(false); }
+  };
+  const openingRow = account && isDateSort && !hasMorePast && !filtersActive && !initialLoading && (
+    <tr className={`${styles.txRow} ${styles.openingRow}`}>
+      <td className={styles.selectCol}></td>
+      <td>{openingDate ? <DateCell d={openingDate} /> : ''}</td>
+      <td><em>Opening balance</em></td>
+      <td className={styles.colCategory}></td>
+      <td className={styles.colMemo}><span className={styles.openingHint}>The balance before the first transaction</span></td>
+      <td className={styles.right}>
+        {openingDraft !== null ? (
+          <input
+            className={styles.openingInput}
+            inputMode="decimal"
+            autoFocus
+            aria-label="Opening balance"
+            value={openingDraft}
+            disabled={openingBusy}
+            onChange={e => setOpeningDraft(e.target.value)}
+            onKeyDown={e => { if (e.key === 'Enter') void saveOpening(); if (e.key === 'Escape') setOpeningDraft(null); }}
+            onBlur={() => void saveOpening()}
+          />
+        ) : (
+          <button
+            className={`${styles.openingAmount} ${account.openingBalance < 0 ? styles.debit : styles.credit}`}
+            title="Click to change the opening balance"
+            aria-label={`Opening balance ${formatCurrency(account.openingBalance)}. Click to change it`}
+            onClick={() => setOpeningDraft(account.openingBalance.toFixed(2))}
+          >
+            {formatCurrency(account.openingBalance)} ✎
+          </button>
+        )}
+      </td>
+      <td className={`${styles.right} ${styles.colBalance} ${account.openingBalance < 0 ? styles.debit : ''}`}>{formatCurrency(account.openingBalance)}</td>
+      <td className={styles.statusCell}></td>
+      <td></td>
+    </tr>
+  );
+
   const pastRows = restTxs.length === 0 && !initialLoading
     ? (futureRealTxs.length === 0 && (
         <tr><td colSpan={9} className={styles.emptyMsg}>No transactions found.</td></tr>
@@ -1718,6 +1786,7 @@ export default function AccountRegister() {
             {isChronologicalAsc ? (
               <>
                 {loadOlderSentinel}
+                {openingRow}
                 {pastRows}
                 {todayDivider}
                 {futureItemRows}
@@ -1729,6 +1798,7 @@ export default function AccountRegister() {
                 {futureItemRows}
                 {todayDivider}
                 {pastRows}
+                {openingRow}
                 {loadOlderSentinel}
               </>
             )}
