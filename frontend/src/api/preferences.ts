@@ -11,6 +11,8 @@ export interface Preferences {
   timeZoneId?: string | null;
   /** Newest What's New date dismissed from the banner (on any device). */
   whatsNewDismissedThrough?: string | null;
+  /** Register rows loaded at a time (server setting REGISTER_PAGE_SIZE; read-only). */
+  registerPageSize?: number;
 }
 
 export interface TimeZoneOption {

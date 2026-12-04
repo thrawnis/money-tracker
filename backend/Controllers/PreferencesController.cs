@@ -19,8 +19,16 @@ public class PreferencesController(
     AppDbContext db,
     UserManager<ApplicationUser> userManager,
     JwtService jwtService,
-    IAuditService audit) : ControllerBase
+    IAuditService audit,
+    IConfiguration config) : ControllerBase
 {
+    /// <summary>
+    /// How many register rows load at a time as you scroll (REGISTER_PAGE_SIZE in
+    /// .env; default 250, kept between 25 and 1000 — the most the register API returns).
+    /// </summary>
+    public static int RegisterPageSize(IConfiguration config) =>
+        Math.Clamp(config.GetValue<int?>("Register:PageSize") ?? 250, 25, 1000);
+
     private static readonly string[] ValidSortFields = ["date", "payee", "category", "memo", "amount", "status"];
     private static readonly string[] ValidSortDirs = ["asc", "desc"];
 
@@ -42,6 +50,7 @@ public class PreferencesController(
             defaultFutureDays           = user.DefaultFutureDays,
             timeZoneId                   = user.TimeZoneId,
             whatsNewDismissedThrough     = user.WhatsNewDismissedThrough,
+            registerPageSize             = RegisterPageSize(config),
         });
     }
 

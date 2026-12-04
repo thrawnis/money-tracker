@@ -91,6 +91,8 @@ services:
       App__Url: ${APP_URL:-}
       # AI (see .env.example): one AI server for the assistant and receipt scanning…
       # Investment prices (Tiingo end-of-day API; free key at tiingo.com). Blank = values come from bank sync / your trades.
+      # Rows the account register loads at a time as you scroll (25–1000).
+      Register__PageSize: ${REGISTER_PAGE_SIZE:-250}
       Prices__ApiKey: ${PRICE_API_KEY:-}
       Prices__BaseUrl: ${PRICE_BASE_URL:-}
       Ai__Provider: ${AI_PROVIDER:-}

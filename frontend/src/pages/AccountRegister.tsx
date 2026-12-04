@@ -42,7 +42,8 @@ function DateCell({ d }: { d: string }) {
 // 500 is the backend's own clamp ceiling (TransactionsController), so this is
 // the largest page the server will actually honor — anything higher would
 // silently get truncated back down to 500 anyway.
-const PAST_PAGE_SIZE = 500;
+// Rows loaded per batch as you scroll: the server's REGISTER_PAGE_SIZE (from preferences), 250 until that loads.
+const DEFAULT_PAGE_SIZE = 250;
 const FUTURE_BATCH = 5;
 
 // Past transactions are ALWAYS fetched newest-first, regardless of the display
@@ -209,6 +210,7 @@ export default function AccountRegister() {
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
   const defaultSort = useRef({ sortBy: 'date', sortDir: 'desc' as 'asc' | 'desc' });
   const [defaultSortReady, setDefaultSortReady] = useState(false);
+  const pageSize = useRef(DEFAULT_PAGE_SIZE);
 
   useEffect(() => {
     getPreferences()
@@ -218,6 +220,7 @@ export default function AccountRegister() {
           sortDir: p.defaultRegisterSortDir ?? 'desc',
         };
         if (p.defaultFutureDays) setFutureDays(p.defaultFutureDays);
+        if (p.registerPageSize) pageSize.current = p.registerPageSize;
       })
       .catch(() => { /* fall back to date/desc, 31 days */ })
       .finally(() => setDefaultSortReady(true));
@@ -372,7 +375,7 @@ export default function AccountRegister() {
     setInitialLoading(true);
     setError('');
     try {
-      const txParams = { ...filters, sortBy: sb, sortDir: fetchSortDir(sb, sd), page: 1, pageSize: PAST_PAGE_SIZE };
+      const txParams = { ...filters, sortBy: sb, sortDir: fetchSortDir(sb, sd), page: 1, pageSize: pageSize.current };
       if (full) {
         const [acc, txResult, cats, accs, insts] = await Promise.all([
           getAccount(accountId),
@@ -434,7 +437,7 @@ export default function AccountRegister() {
             ...appliedFilters,
             sortBy, sortDir: fetchSortDir(sortBy, sortDir),
             page: i + 1,
-            pageSize: PAST_PAGE_SIZE,
+            pageSize: pageSize.current,
           })
         )
       );
@@ -465,7 +468,7 @@ export default function AccountRegister() {
       const maxPages = 100; // safety cap (~5000 transactions)
       let found = false;
       while (page <= maxPages) {
-        const result = await getTransactions(accountId, { sortBy: 'date', sortDir: 'desc', page, pageSize: PAST_PAGE_SIZE });
+        const result = await getTransactions(accountId, { sortBy: 'date', sortDir: 'desc', page, pageSize: pageSize.current });
         if (seq !== requestSeq.current) return;
         accumulated = accumulated.concat(result.items);
         total = result.total;
@@ -512,7 +515,7 @@ export default function AccountRegister() {
       const onOrBefore = (t: Transaction) => (t.postDate ?? t.date) <= targetDate;
       let reached = false;
       while (page <= maxPages) {
-        const result = await getTransactions(accountId, { sortBy: 'date', sortDir: 'desc', page, pageSize: PAST_PAGE_SIZE });
+        const result = await getTransactions(accountId, { sortBy: 'date', sortDir: 'desc', page, pageSize: pageSize.current });
         if (seq !== requestSeq.current) return;
         accumulated = accumulated.concat(result.items);
         total = result.total;
@@ -630,7 +633,7 @@ export default function AccountRegister() {
         ...appliedFilters,
         sortBy, sortDir: fetchSortDir(sortBy, sortDir),
         page: nextPage,
-        pageSize: PAST_PAGE_SIZE,
+        pageSize: pageSize.current,
       });
       if (seq !== requestSeq.current) return;
       if (sortBy === 'date' && sortDir === 'asc' && tableWrapperRef.current) {
@@ -756,7 +759,7 @@ export default function AccountRegister() {
     // on screen, by which point the user's scroll momentum has already
     // stopped (they hit the bottom of the currently-rendered content), so
     // nothing continues until they manually scroll again. 1500px rather than
-    // a smaller margin because PAST_PAGE_SIZE batches are 500 rows — a
+    // a smaller margin because batches can be hundreds of rows (REGISTER_PAGE_SIZE) — a
     // heavier fetch (more to transfer, more to decrypt server-side when a
     // payee/memo filter is active) needs more lead time to finish before the
     // user's scroll actually catches up to it.

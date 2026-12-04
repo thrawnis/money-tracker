@@ -177,7 +177,7 @@ public class TransactionsController(
 
         // page=0 would make Skip() throw (500); clamp instead of erroring.
         page     = Math.Max(1, page);
-        pageSize = Math.Clamp(pageSize, 1, 500);
+        pageSize = Math.Clamp(pageSize, 1, 1000);   // REGISTER_PAGE_SIZE allows up to 1000
 
         var user = await userManager.FindByIdAsync(userId);
         if (user is null) return Unauthorized();
