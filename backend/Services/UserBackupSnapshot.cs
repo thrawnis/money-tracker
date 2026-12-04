@@ -111,7 +111,9 @@ public record BPreferences(
     bool LoginAlertsEnabled, bool SyncAlertsEnabled, bool LargeTxAlertsEnabled, decimal LargeTxThreshold,
     bool WeeklyDigestEnabled, int WeeklyDigestDay, int WeeklyDigestHour,
     bool AiEnabled, bool AiShareBalances, bool AiShareTransactions, bool AiShareMemos, bool AiShareBills, bool AiShareIous, bool AiAllowProposals,
-    string? PaymentDetailsJson);
+    string? PaymentDetailsJson,
+    /// <summary>Absent in backups made before it existed.</summary>
+    string? WhatsNewDismissedThrough = null);
 
 /// <summary>Reads a user's data into a BackupSnapshot.</summary>
 public class BackupSnapshotBuilder(AppDbContext db, IEncryptionService encryption)
@@ -209,7 +211,7 @@ public class BackupSnapshotBuilder(AppDbContext db, IEncryptionService encryptio
                     user.LoginAlertsEnabled, user.SyncAlertsEnabled, user.LargeTxAlertsEnabled, user.LargeTxThreshold,
                     user.WeeklyDigestEnabled, user.WeeklyDigestDay, user.WeeklyDigestHour,
                     user.AiEnabled, user.AiShareBalances, user.AiShareTransactions, user.AiShareMemos, user.AiShareBills, user.AiShareIous,
-                    user.AiAllowProposals, D(user.PaymentMethodsEncrypted)),
+                    user.AiAllowProposals, D(user.PaymentMethodsEncrypted), user.WhatsNewDismissedThrough),
             };
         return snap;
     }

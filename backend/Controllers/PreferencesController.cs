@@ -2,6 +2,7 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using MoneyTracker.Auth;
 using MoneyTracker.Auth.Dtos;
 using MoneyTracker.Auth.Services;
@@ -40,7 +41,30 @@ public class PreferencesController(
             defaultRegisterSortDir      = user.DefaultRegisterSortDir,
             defaultFutureDays           = user.DefaultFutureDays,
             timeZoneId                   = user.TimeZoneId,
+            whatsNewDismissedThrough     = user.WhatsNewDismissedThrough,
         });
+    }
+
+    public record WhatsNewDto(string DismissedThrough);
+
+    /// <summary>
+    /// The What's New banner was dismissed up to this date — remembered on the
+    /// account so it's hidden on every device. Never moves backwards (a device
+    /// with an older copy of the app can't bring old news back).
+    /// </summary>
+    [HttpPut("whats-new")]
+    public async Task<IActionResult> DismissWhatsNew(WhatsNewDto dto)
+    {
+        var userId = GetUserId();
+        if (userId is null) return Unauthorized();
+        if (!DateOnly.TryParseExact(dto.DismissedThrough, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out _))
+            return BadRequest(new { message = "Expected a date like 2026-12-04." });
+        // Direct conditional update: concurrent dismissals from two devices can't step on each other.
+        await userManager.Users.Where(u => u.Id == userId
+                && (u.WhatsNewDismissedThrough == null || string.Compare(u.WhatsNewDismissedThrough, dto.DismissedThrough) < 0))
+            .ExecuteUpdateAsync(s => s.SetProperty(u => u.WhatsNewDismissedThrough, dto.DismissedThrough));
+        var current = await userManager.Users.Where(u => u.Id == userId).Select(u => u.WhatsNewDismissedThrough).FirstOrDefaultAsync();
+        return Ok(new { whatsNewDismissedThrough = current });
     }
 
     /// <summary>Every IANA zone this host can resolve, for the Settings picker.</summary>

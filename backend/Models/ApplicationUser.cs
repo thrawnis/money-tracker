@@ -26,6 +26,11 @@ public class ApplicationUser : IdentityUser
     public string? DefaultRegisterSortBy { get; set; }
     public string? DefaultRegisterSortDir { get; set; }
 
+    // The newest What's New date (YYYY-MM-DD) dismissed from the banner, so a
+    // dismissal on one device hides it on every device. Only ever moves forward.
+    [System.ComponentModel.DataAnnotations.MaxLength(10)]
+    public string? WhatsNewDismissedThrough { get; set; }
+
     // How many days ahead the register's "upcoming scheduled transactions"
     // section looks; null means the built-in default (31 days).
     public int? DefaultFutureDays { get; set; }

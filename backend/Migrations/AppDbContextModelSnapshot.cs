@@ -506,6 +506,10 @@ namespace MoneyTracker.Migrations
                     b.Property<DateOnly?>("WeeklyDigestLastSentOn")
                         .HasColumnType("date");
 
+                    b.Property<string>("WhatsNewDismissedThrough")
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
                     b.HasKey("Id");
 
                     b.HasIndex("NormalizedEmail")

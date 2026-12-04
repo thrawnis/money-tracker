@@ -19,6 +19,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   {
     date: '2026-12-04',
     items: [
+      'Dismissing the What\'s New box now hides it on all your devices, not just the one you dismissed it on.',
       'Possible Transfers no longer suggests pairs between two credit cards, and imports no longer link transactions on two credit cards as a transfer. A payment on one card and a charge or refund for the same amount on another aren\'t money moved between them.',
     ],
   },

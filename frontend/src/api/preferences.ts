@@ -9,6 +9,8 @@ export interface Preferences {
   // what counts as "today" for balances, report period shortcuts, and when
   // scheduled bills post.
   timeZoneId?: string | null;
+  /** Newest What's New date dismissed from the banner (on any device). */
+  whatsNewDismissedThrough?: string | null;
 }
 
 export interface TimeZoneOption {
@@ -29,3 +31,7 @@ export const getPreferences = (): Promise<Preferences> =>
 
 export const updatePreferences = (prefs: Preferences): Promise<Preferences> =>
   api.put('/preferences', prefs).then(r => r.data);
+
+/** Remembers on the account that the What's New banner was dismissed up to this date (all devices). */
+export const dismissWhatsNew = (dismissedThrough: string): Promise<{ whatsNewDismissedThrough: string | null }> =>
+  api.put('/preferences/whats-new', { dismissedThrough }).then(r => r.data);

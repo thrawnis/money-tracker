@@ -517,6 +517,7 @@ public class UserBackupRestore(AppDbContext db, IEncryptionService encryption, L
         u.AiEnabled = p.AiEnabled; u.AiShareBalances = p.AiShareBalances; u.AiShareTransactions = p.AiShareTransactions; u.AiShareMemos = p.AiShareMemos;
         u.AiShareBills = p.AiShareBills; u.AiShareIous = p.AiShareIous; u.AiAllowProposals = p.AiAllowProposals;
         u.PaymentMethodsEncrypted = E(p.PaymentDetailsJson);
+        if (p.WhatsNewDismissedThrough is not null) u.WhatsNewDismissedThrough = p.WhatsNewDismissedThrough;
         lines.Add("Settings & preferences restored.");
     }
 }
