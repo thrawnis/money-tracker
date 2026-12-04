@@ -50,3 +50,22 @@ export function takeReturnTo(): string {
   } catch { /* fall through */ }
   return '/';
 }
+
+/** The server's answer when a signed-in account must verify its email first (see EmailVerificationPolicy). */
+export function verificationRequired(err: unknown): { email: string } | null {
+  const data = (err as { response?: { data?: { code?: string; email?: string } } })?.response?.data;
+  return data?.code === 'email_verification_required' ? { email: data.email ?? '' } : null;
+}
+
+/**
+ * Opens the verification screen for an already-signed-in session (the code was
+ * just emailed), coming back to the current page afterwards. Returns false when
+ * that screen is already showing.
+ */
+export function openEmailVerification(email: string): boolean {
+  try { sessionStorage.setItem('verify_email', email); } catch { /* the screen still works without it */ }
+  if (window.location.pathname.startsWith('/auth/verify-email')) return false;
+  rememberReturnTo(window.location.pathname + window.location.search + window.location.hash);
+  window.location.assign('/auth/verify-email');
+  return true;
+}

@@ -18,6 +18,8 @@ export default function VerifyEmail() {
   const navigate = useNavigate();
   const { signIn } = useAuth();
   const email = sessionStorage.getItem('verify_email') ?? '';
+  // Arrived from an open session (verification was switched on after signing in), not a fresh sign-in.
+  const signedIn = (() => { try { return sessionStorage.getItem('after_sign_in') != null; } catch { return false; } })();
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -56,7 +58,7 @@ export default function VerifyEmail() {
         <h1 className={styles.title}>Verify Your Email</h1>
         <p className={styles.subtitle}>
           We sent a 6-digit code to <strong>{email || 'your email address'}</strong>. Enter it to confirm the address
-          and finish signing in. You'll only need to do this once.
+          and {signedIn ? 'keep using Money Tracker' : 'finish signing in'}. You'll only need to do this once.
         </p>
         {error && <div className={styles.globalError}>{error}</div>}
         {notice && <p className={styles.hint}>{notice}</p>}

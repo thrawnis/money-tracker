@@ -38,6 +38,7 @@ public class AuthController(
     VoidCategoryMigrationService    voidCategoryMigration,
     VoidPayeeMigrationService       voidPayeeMigration,
     DuplicateNameMergeService       duplicateNameMerge,
+    EmailVerificationPolicy         verificationPolicy,
     IConfiguration                  config) : ControllerBase
 {
     private bool IsDemoMode => config["DEMO_MODE"] == "true";
@@ -595,11 +596,39 @@ public class AuthController(
     // = false (REQUIRE_EMAIL_VERIFICATION in .env) turns it off — the way back
     // in if email stops working.
 
-    private bool NeedsEmailVerification(ApplicationUser user) =>
-        !user.EmailConfirmed
-        && emailSender.IsConfigured
-        && config.GetValue("Auth:RequireEmailVerification", true)
-        && !(IsDemoMode && user.Email == MoneyTracker.Services.DemoSeeder.DemoEmail);
+    private bool NeedsEmailVerification(ApplicationUser user) => verificationPolicy.Needs(user);
+
+    /// <summary>How soon an already-signed-in session may be sent another code (tab focus refreshes often).</summary>
+    private static readonly TimeSpan SessionCodeInterval = TimeSpan.FromMinutes(5);
+
+    /// <summary>
+    /// A signed-in session whose account must now verify: email a code (at most every
+    /// few minutes), remember the session for /email/verify, and tell the app to open
+    /// the verification screen (401 with code "email_verification_required").
+    /// </summary>
+    private async Task<IActionResult> RefreshNeedsVerificationAsync(RefreshToken stored)
+    {
+        var user = stored.User;
+        HttpContext.Session.SetString("emailVerifyUserId", user.Id);
+        HttpContext.Session.SetString("emailVerifyMethod", "session");
+        HttpContext.Session.SetString("emailVerifyRefreshTokenId", stored.Id.ToString());
+        // Keep "remember me": a long-lived session gets a long-lived one back after verifying.
+        HttpContext.Session.SetString("rememberMe", (stored.ExpiresAt - stored.CreatedAt).TotalDays > 2 ? "1" : "0");
+        if (verificationPolicy.TryClaimSessionCode(user.Id, SessionCodeInterval))
+        {
+            try { await SendVerificationCodeAsync(user); }
+            catch (Exception ex)
+            {
+                verificationPolicy.ReleaseSessionCode(user.Id);
+                logger.LogWarning(ex, "Couldn't send the email verification code");
+                return StatusCode(503, new { code = EmailVerificationPolicy.Code, email = user.Email,
+                    message = "Please verify your email address, but the verification email couldn't be sent. Try again in a moment." });
+            }
+            await audit.LogAsync("EMAIL_VERIFICATION_SENT", details: new { email = user.Email, signedIn = true });
+        }
+        return Unauthorized(new { code = EmailVerificationPolicy.Code, email = user.Email,
+            message = "Please verify your email address to keep using Money Tracker. We've emailed you a code." });
+    }
 
     private const string EmailVerifyPurpose = "EmailVerification";
     private static readonly TimeSpan ResendCooldown = TimeSpan.FromSeconds(60);
@@ -622,6 +651,7 @@ public class AuthController(
         HttpContext.Session.SetString("emailVerifyUserId", user.Id);
         HttpContext.Session.SetString("emailVerifyMethod", method);
         HttpContext.Session.Remove("mfaUserId");
+        HttpContext.Session.Remove("emailVerifyRefreshTokenId");   // a fresh sign-in, not an open session
         try
         {
             await SendVerificationCodeAsync(user);
@@ -657,9 +687,17 @@ public class AuthController(
         user.EmailConfirmed = true;
         await userManager.UpdateAsync(user);
         await userManager.ResetAccessFailedCountAsync(user);
+        verificationPolicy.Verified(user.Id);
         var method = HttpContext.Session.GetString("emailVerifyMethod") ?? "password";
+        // Verifying from an already-signed-in session: retire that session's token (new ones are issued below).
+        if (int.TryParse(HttpContext.Session.GetString("emailVerifyRefreshTokenId"), out var oldTokenId))
+        {
+            var old = await db.RefreshTokens.FirstOrDefaultAsync(r => r.Id == oldTokenId && r.UserId == user.Id);
+            if (old is not null) { RevokeOutright(old); await db.SaveChangesAsync(); }
+        }
         HttpContext.Session.Remove("emailVerifyUserId");
         HttpContext.Session.Remove("emailVerifyMethod");
+        HttpContext.Session.Remove("emailVerifyRefreshTokenId");
         await audit.LogAsync("EMAIL_VERIFIED", details: new { email = user.Email });
         return await IssueTokensAsync(user, method);
     }
@@ -728,19 +766,20 @@ public class AuthController(
                 return Unauthorized("Refresh token is invalid or expired.");
             }
         }
-        else
+
+        // Signed in before email verification was required (or before verifying):
+        // the session stays put, but nothing more until the address is confirmed —
+        // the code is emailed and the app opens the verification screen. Checked
+        // before rotating, so repeated refreshes (tab focus, other tabs) keep
+        // getting this answer instead of tripping the reuse check above; the
+        // session's token is retired when verification issues new ones.
+        if (NeedsEmailVerification(stored.User))
+            return await RefreshNeedsVerificationAsync(stored);
+
+        if (!stored.IsRevoked)
         {
             stored.IsRevoked = true;
             stored.RevokedAt = DateTime.UtcNow;
-        }
-
-        // An unverified address can't keep a session going: sign in again, which
-        // asks for the emailed code.
-        if (NeedsEmailVerification(stored.User))
-        {
-            await db.SaveChangesAsync();
-            Response.Cookies.Delete("refreshToken");
-            return Unauthorized("Please sign in again to verify your email address.");
         }
 
         // Same one-time cleanup IssueTokensAsync runs. Refresh builds its
@@ -930,7 +969,8 @@ public class AuthController(
         SetRefreshCookie(refreshToken, rememberMe ? refreshExpiry : null);
         HttpContext.Session.Remove("mfaUserId");
         await audit.LogAsync("LOGIN", details: new { email = user.Email, method });
-        if (!(IsDemoMode && user.Email == MoneyTracker.Services.DemoSeeder.DemoEmail))
+        // "session": an already-signed-in session carrying on after verifying its email — not a new sign-in.
+        if (!(IsDemoMode && user.Email == MoneyTracker.Services.DemoSeeder.DemoEmail) && method != "session")
             loginAlerts.Enqueue(new LoginAlertQueue.Alert(user.Id, DateTime.UtcNow, method,
                 HttpContext.Connection.RemoteIpAddress?.ToString(), Request.Headers.UserAgent.ToString()));
         return Ok(new TokenResponse(accessToken, expiry, role, user.MfaEnrolled,

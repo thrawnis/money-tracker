@@ -3,6 +3,7 @@ import { setAccessToken } from '../api/client';
 import * as authApi from '../api/auth';
 import { AuthContext } from './auth-context';
 import { markSignedOut } from '../utils/finishSignIn';
+import { openEmailVerification, verificationRequired } from '../utils/finishSignIn';
 import type { AuthUser } from '../types/auth';
 
 
@@ -48,6 +49,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // Network errors or 5xx during a deployment restart should not log the
       // user out — the cookie is still valid and will work once the API recovers.
       const status = (err as { response?: { status?: number } })?.response?.status;
+      // Email verification was switched on after this session began: verify, then carry on.
+      const verify = verificationRequired(err);
+      if (verify) {
+        setAccessToken(null);
+        if (!openEmailVerification(verify.email)) setUser(null);
+        return;
+      }
       if (status === 401) {
         setAccessToken(null);
         setUser(null);

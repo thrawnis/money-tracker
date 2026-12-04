@@ -67,6 +67,18 @@ builder.Services.AddAuthentication(options =>
         ValidateLifetime         = true,
         ClockSkew                = TimeSpan.FromSeconds(30),
     };
+    // An account that must verify its email address (turned on after it signed in)
+    // can't keep using an access token it already has: the request is refused, the
+    // app's silent refresh then answers "verify your email", and it opens that screen.
+    options.Events = new JwtBearerEvents
+    {
+        OnTokenValidated = async ctx =>
+        {
+            var userId = ctx.Principal?.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+            var policy = ctx.HttpContext.RequestServices.GetRequiredService<EmailVerificationPolicy>();
+            if (userId is not null && await policy.NeedsAsync(userId)) ctx.Fail(EmailVerificationPolicy.Code);
+        },
+    };
 });
 
 builder.Services.AddAuthorization();
@@ -215,6 +227,8 @@ builder.Services.AddHostedService<PriceRefreshService>();
 builder.Services.AddScoped<AiAssistant>();
 builder.Services.AddHttpClient(AiAssistant.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(180));
 builder.Services.AddSingleton<EmailSender>();
+builder.Services.AddMemoryCache();
+builder.Services.AddSingleton<EmailVerificationPolicy>();
 builder.Services.AddScoped<EmailDigestBuilder>();
 builder.Services.AddHostedService<EmailDigestService>();
 builder.Services.AddSingleton<LoginAlertQueue>();

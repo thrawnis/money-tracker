@@ -1,4 +1,5 @@
 import axios, { type AxiosError, type InternalAxiosRequestConfig } from 'axios';
+import { openEmailVerification, verificationRequired } from '../utils/finishSignIn';
 
 let _accessToken: string | null = null;
 export const setAccessToken = (t: string | null) => { _accessToken = t; };
@@ -40,9 +41,12 @@ api.interceptors.response.use(undefined, async (error: AxiosError) => {
       const token = await refreshAccessToken();
       original.headers.Authorization = `Bearer ${token}`;
       return api(original);
-    } catch {
-      // Refresh cookie is gone or revoked — session is over.
+    } catch (refreshError) {
       setAccessToken(null);
+      // Email verification is now required for this account: open that screen.
+      const verify = verificationRequired(refreshError);
+      if (verify) { openEmailVerification(verify.email); return Promise.reject(error); }
+      // Refresh cookie is gone or revoked — session is over.
       if (!window.location.pathname.startsWith('/auth/')) {
         window.location.assign('/auth/login');
       }
