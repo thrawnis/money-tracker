@@ -224,6 +224,7 @@ builder.Services.AddScoped<PriceService>();
 builder.Services.AddScoped<InvestmentPortfolio>();
 builder.Services.AddSingleton<PriceRefreshQueue>();
 builder.Services.AddHostedService<PriceRefreshService>();
+builder.Services.AddHostedService<IntradayQuoteService>();
 builder.Services.AddScoped<AiAssistant>();
 builder.Services.AddHttpClient(AiAssistant.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(180));
 builder.Services.AddSingleton<EmailSender>();

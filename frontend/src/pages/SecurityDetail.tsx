@@ -5,7 +5,7 @@ import { getInvestments, getInvestmentHistory, getSecurity, tradeLabel, type Per
 import LineChart from '../components/LineChart';
 import Change from '../components/GainChange';
 import TradeDialog from '../components/TradeDialog';
-import { PERIODS, periodLabel, money, pct, shares } from '../utils/investmentFormat';
+import { PERIODS, periodLabel, money, pct, shares, priceTimeLabel } from '../utils/investmentFormat';
 import styles from './Investments.module.css';
 
 /** One security: its price trend over any period, your position(s), open lots, sales, dividends and trades. */
@@ -46,7 +46,7 @@ export default function SecurityDetail() {
         <div>
           <h2 className={styles.title}>{d.symbol}{d.name && <span className={styles.titleName}> · {d.name}</span>}</h2>
           <div className={styles.muted}>
-            {price?.price != null && <><strong className={styles.bigPrice}>{money(price.price)}</strong> {price.priceSource === 'market' ? `close ${price.priceDate}` : price.priceSource === 'bank' ? 'as reported by your brokerage' : 'your last trade price'}</>}
+            {price?.price != null && <><strong className={styles.bigPrice}>{money(price.price)}</strong> {price.priceSource === 'market' ? (price.priceTime ? `at ${priceTimeLabel(price.priceTime)}` : `close ${price.priceDate}`) : price.priceSource === 'bank' ? 'as reported by your brokerage' : 'your last trade price'}</>}
             {d.exchange && <> · {d.exchange}</>}
           </div>
           {d.priceError && <div className={styles.warn}>ⓘ {d.priceError}</div>}

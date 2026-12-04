@@ -12,6 +12,8 @@ export interface Holding {
   cost?: number | null;
   price?: number | null;
   priceDate?: string | null;
+  /** An intraday price: when it traded (UTC ISO). Null for a daily close. */
+  priceTime?: string | null;
   /** market: latest close from the price service; bank: as reported by the brokerage; trade: your last trade price. */
   priceSource: 'market' | 'bank' | 'trade' | 'none';
   value?: number | null;
@@ -47,6 +49,10 @@ export interface InvestmentAccount {
 export interface InvestmentOverview {
   pricesConfigured: boolean;
   asOf?: string | null;
+  /** Latest intraday price time among the holdings (UTC ISO), if any. */
+  asOfTime?: string | null;
+  /** Minutes between intraday updates (PRICE_REFRESH_MINUTES); 0 = daily closes only. */
+  refreshMinutes?: number;
   totals: {
     value: number; cost: number; gain: number; gainPct?: number | null; costMissing: number;
     dayChange?: number | null; cash: number;

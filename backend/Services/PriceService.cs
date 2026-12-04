@@ -79,6 +79,29 @@ public class PriceClient(IHttpClientFactory httpFactory, IConfiguration config)
         return list;
     }
 
+    /// <summary>
+    /// Latest intraday trade for many tickers at once (Tiingo IEX endpoint): stocks and ETFs.
+    /// Mutual funds aren't exchange-traded, so they're simply absent from the answer.
+    /// </summary>
+    public async Task<List<(string Symbol, decimal Last, decimal? PrevClose, DateTime At)>> GetQuotesAsync(IReadOnlyCollection<string> symbols, CancellationToken ct)
+    {
+        var list = new List<(string, decimal, decimal?, DateTime)>();
+        if (symbols.Count == 0) return list;
+        var bySymbol = symbols.GroupBy(ApiSymbol).ToDictionary(g => g.Key, g => g.First());
+        using var doc = await GetAsync($"/iex/?tickers={Uri.EscapeDataString(string.Join(',', bySymbol.Keys))}", ct);
+        if (doc.RootElement.ValueKind != JsonValueKind.Array) return list;
+        foreach (var e in doc.RootElement.EnumerateArray())
+        {
+            if (Str(e, "ticker") is not string t || !bySymbol.TryGetValue(t.ToUpperInvariant(), out var sym)) continue;
+            var last = Dec(e, "last") ?? Dec(e, "tngoLast");
+            if (last is not decimal px || px <= 0) continue;
+            var ts = Str(e, "lastSaleTimestamp") ?? Str(e, "timestamp");
+            var at = ts is not null && DateTimeOffset.TryParse(ts, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var dto) ? dto.UtcDateTime : DateTime.UtcNow;
+            list.Add((sym, px, Dec(e, "prevClose"), at));
+        }
+        return list;
+    }
+
     private static string? Str(JsonElement e, string k) => e.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
     private static decimal? Dec(JsonElement e, string k) =>
         e.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetDecimal(out var d) ? d : null;
@@ -140,6 +163,40 @@ public class PriceService(AppDbContext db, PriceClient client, IEncryptionServic
     /// <summary>Brokerages report cash and odd positions with symbols like "CASH" or "Pending activity"; skip those.</summary>
     public static bool LooksLikeTicker(string s) =>
         s.Length is >= 1 and <= 12 && s.All(c => char.IsLetterOrDigit(c) || c is '.' or '-' or '/') && !s.Equals("CASH", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Latest intraday prices for every held symbol (one request per 100 symbols).
+    /// Returns how many were updated; never throws for price-service errors.
+    /// </summary>
+    public async Task<int> RefreshQuotesAsync(CancellationToken ct)
+    {
+        if (!client.IsConfigured) return 0;
+        var held = (await HeldSymbolsAsync(ct)).Where(LooksLikeTicker).ToList();
+        if (held.Count == 0) return 0;
+        var secs = await EnsureSecuritiesAsync(held);
+        var updated = 0;
+        await Gate.WaitAsync(ct);
+        try
+        {
+            foreach (var chunk in held.Chunk(100))
+            {
+                List<(string Symbol, decimal Last, decimal? PrevClose, DateTime At)> quotes;
+                try { quotes = await client.GetQuotesAsync(chunk, ct); }
+                catch (PriceException ex) { logger.LogWarning("Hourly prices: {Message}", ex.Message); if (ex.RateLimited) break; continue; }
+                foreach (var q in quotes)
+                {
+                    if (!secs.TryGetValue(q.Symbol, out var sec)) continue;
+                    await db.Securities.Where(s => s.Id == sec.Id).ExecuteUpdateAsync(s => s
+                        .SetProperty(x => x.LastPrice, q.Last)
+                        .SetProperty(x => x.LastPriceAt, q.At)
+                        .SetProperty(x => x.PreviousClose, q.PrevClose), ct);
+                    updated++;
+                }
+            }
+        }
+        finally { Gate.Release(); }
+        return updated;
+    }
 
     /// <summary>
     /// Fetches what's missing for one security. Returns false if the price service
@@ -240,6 +297,44 @@ public class PriceRefreshService(IServiceScopeFactory scopes, PriceRefreshQueue 
             var tracked = await db.Securities.FirstAsync(s => s.Id == sec.Id, ct);
             if (!await prices.RefreshAsync(tracked, ct)) { logger.LogInformation("Price refresh paused: rate limit"); return; }
             await Task.Delay(Spacing, ct);
+        }
+    }
+}
+
+/// <summary>
+/// Intraday prices for stocks and ETFs (mutual funds still price once a day)
+/// every PRICE_REFRESH_MINUTES (default 60; 0 = off; no minimum — a paid price plan allows
+/// frequent updates, but the free plan's request limits apply), lined up with
+/// the clock: 60 → on the hour, 15 → :00, :15, :30, :45.
+/// </summary>
+public class IntradayQuoteService(IServiceScopeFactory scopes, IConfiguration config, ILogger<IntradayQuoteService> logger) : BackgroundService
+{
+    public static int Minutes(IConfiguration config) =>
+        config.GetValue<int?>("Prices:RefreshMinutes") is int m ? (m <= 0 ? 0 : Math.Min(m, 1440)) : 60;
+
+    /// <summary>The next clock-aligned time after <paramref name="now"/> for an interval of <paramref name="minutes"/>.</summary>
+    public static DateTime NextRun(DateTime now, int minutes)
+    {
+        var dayStart = now.Date;
+        var done = (int)((now - dayStart).TotalMinutes / minutes);
+        return dayStart.AddMinutes((done + 1) * minutes);
+    }
+
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        while (!stoppingToken.IsCancellationRequested)
+        {
+            var minutes = Minutes(config);
+            if (minutes == 0) { await Task.Delay(TimeSpan.FromMinutes(10), stoppingToken); continue; }   // off
+            var now = DateTime.UtcNow;
+            await Task.Delay(NextRun(now, minutes) - now, stoppingToken);
+            try
+            {
+                using var scope = scopes.CreateScope();
+                var n = await scope.ServiceProvider.GetRequiredService<PriceService>().RefreshQuotesAsync(stoppingToken);
+                if (n > 0) logger.LogInformation("Hourly prices updated for {Count} symbols", n);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException) { logger.LogError(ex, "Hourly price update failed"); }
         }
     }
 }

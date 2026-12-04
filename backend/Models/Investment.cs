@@ -102,6 +102,11 @@ public class Security
     /// <summary>Why the last fetch failed (e.g. "Unknown symbol"), shown next to the holding.</summary>
     [MaxLength(300)]
     public string? LastError { get; set; }
+
+    /// <summary>The latest intraday price (hourly, stocks/ETFs; mutual funds only price once a day), when it was traded, and the previous close.</summary>
+    public decimal? LastPrice { get; set; }
+    public DateTime? LastPriceAt { get; set; }
+    public decimal? PreviousClose { get; set; }
 }
 
 /// <summary>A security's closing price on one day (adjusted close includes splits and dividends, for returns).</summary>

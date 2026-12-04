@@ -1510,9 +1510,20 @@ namespace MoneyTracker.Migrations
                     b.Property<DateTime?>("LastFetchedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<decimal?>("LastPrice")
+                        .HasPrecision(20, 6)
+                        .HasColumnType("numeric(20,6)");
+
+                    b.Property<DateTime?>("LastPriceAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("Name")
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
+
+                    b.Property<decimal?>("PreviousClose")
+                        .HasPrecision(20, 6)
+                        .HasColumnType("numeric(20,6)");
 
                     b.Property<DateOnly?>("PricesFrom")
                         .HasColumnType("date");

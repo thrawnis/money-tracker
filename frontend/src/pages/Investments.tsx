@@ -7,7 +7,7 @@ import {
 } from '../api/investments';
 import LineChart from '../components/LineChart';
 import Change from '../components/GainChange';
-import { PERIODS, periodLabel, money, signed, shares } from '../utils/investmentFormat';
+import { PERIODS, periodLabel, money, signed, shares, priceTimeLabel } from '../utils/investmentFormat';
 import TradeDialog from '../components/TradeDialog';
 import TradeImportDialog from '../components/TradeImportDialog';
 import { wildcardMatcher } from '../utils/wildcard';
@@ -157,7 +157,7 @@ function Portfolio({ data, accountId, version, onSell }: { data: InvestmentOverv
     <>
       <section className={styles.tiles} aria-label="Summary">
         <div className={styles.tile}><span className={styles.tileLabel}>Value</span><strong className={styles.tileValue}>{money(t.value)}</strong>
-          {data.asOf && <span className={styles.tileSub}>prices as of {data.asOf}</span>}</div>
+          {(data.asOfTime || data.asOf) && <span className={styles.tileSub}>prices as of {data.asOfTime ? priceTimeLabel(data.asOfTime) : data.asOf}{data.refreshMinutes ? ` · updated every ${data.refreshMinutes === 60 ? 'hour' : `${data.refreshMinutes} min`}` : ''}</span>}</div>
         <div className={styles.tile}><span className={styles.tileLabel}>Today</span><strong className={styles.tileValue}><Change value={t.dayChange} /></strong>
           {t.dayChange == null && <span className={styles.tileSub}>{data.pricesConfigured ? 'no market prices yet' : 'needs a price service'}</span>}</div>
         <div className={styles.tile}><span className={styles.tileLabel}>Gain (unrealized)</span><strong className={styles.tileValue}><Change value={t.gain} percent={t.gainPct} /></strong>

@@ -290,7 +290,12 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             e.HasOne(p => p.LotTrade).WithMany().HasForeignKey(p => p.LotTradeId).OnDelete(DeleteBehavior.Cascade);
             e.Property(p => p.Shares).HasPrecision(20, 8);
         });
-        modelBuilder.Entity<Security>(e => e.HasIndex(x => x.Symbol).IsUnique());
+        modelBuilder.Entity<Security>(e =>
+        {
+            e.HasIndex(x => x.Symbol).IsUnique();
+            e.Property(x => x.LastPrice).HasPrecision(20, 6);
+            e.Property(x => x.PreviousClose).HasPrecision(20, 6);
+        });
         modelBuilder.Entity<SecurityPrice>(e =>
         {
             e.HasOne(p => p.Security).WithMany().HasForeignKey(p => p.SecurityId).OnDelete(DeleteBehavior.Cascade);

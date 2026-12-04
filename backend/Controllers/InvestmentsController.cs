@@ -69,6 +69,9 @@ public class InvestmentsController(
         {
             pricesConfigured = prices.IsConfigured,
             asOf = held.Where(p => p.PriceDate != null).Select(p => p.PriceDate).DefaultIfEmpty().Max(),
+            // The latest intraday quote among the holdings (null when only daily closes are in).
+            asOfTime = held.Where(p => p.PriceTime != null).Select(p => p.PriceTime).DefaultIfEmpty().Max(),
+            refreshMinutes = prices.IsConfigured ? IntradayQuoteService.Minutes(HttpContext.RequestServices.GetRequiredService<IConfiguration>()) : 0,
             totals = new
             {
                 value = Math.Round(totalValue, 2),
@@ -97,7 +100,7 @@ public class InvestmentsController(
             }),
             holdings = data.Positions.Select(p => new
             {
-                p.AccountId, p.AccountName, p.Symbol, p.Name, p.Shares, p.Cost, p.Price, p.PriceDate, p.PriceSource, p.Value,
+                p.AccountId, p.AccountName, p.Symbol, p.Name, p.Shares, p.Cost, p.Price, p.PriceDate, p.PriceTime, p.PriceSource, p.Value,
                 p.Gain, p.GainPct, p.DayChange, p.AvgCost, p.Source,
                 weight = totalValue != 0 && p.Value is decimal v ? Math.Round(v / totalValue * 100, 2) : (decimal?)null,
                 bankShares = p.BankShares, bankValue = p.BankValue,
@@ -176,7 +179,7 @@ public class InvestmentsController(
             },
             positions = mine.Select(p => new
             {
-                p.AccountId, p.AccountName, p.Shares, p.Cost, p.Price, p.PriceDate, p.PriceSource, p.Value, p.Gain, p.GainPct, p.DayChange, p.AvgCost,
+                p.AccountId, p.AccountName, p.Shares, p.Cost, p.Price, p.PriceDate, p.PriceTime, p.PriceSource, p.Value, p.Gain, p.GainPct, p.DayChange, p.AvgCost,
                 p.Source, p.BankShares, p.BankValue, p.BankCost,
                 warnings = p.Ledger?.Warnings ?? [],
                 lots = (p.Ledger?.Lots ?? []).Select(l => new

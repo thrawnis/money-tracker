@@ -15,3 +15,7 @@ export const isLongTerm = (acquired: string, onDay: string) => {
   a.setFullYear(a.getFullYear() + 1);
   return new Date(onDay + 'T00:00:00') > a;
 };
+
+/** "Dec 4, 2:00 PM" for an intraday price time (shown in the viewer's own time). */
+export const priceTimeLabel = (iso: string) =>
+  new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });

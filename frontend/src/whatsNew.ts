@@ -17,6 +17,12 @@ export const WHATS_NEW_DAYS = 14;
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    date: '2026-12-05',
+    items: [
+      'Investments: stocks and ETFs now get their latest price every hour on the hour (the server owner can change how often), so values and today\'s change move during the trading day. The page shows the time of the price. Mutual funds still update once a day, after they publish their price.',
+    ],
+  },
+  {
     date: '2026-12-04',
     items: [
       'When email verification is switched on while you\'re already signed in, Money Tracker now goes straight to the "Verify your email" screen (and emails the code) instead of signing you out. Enter the code and you\'re back where you were; you won\'t be asked again.',

@@ -11,7 +11,9 @@ public record Position(
     decimal Shares, decimal? Cost, decimal? Price, DateOnly? PriceDate, decimal? PreviousClose,
     decimal? Value, string Source, string PriceSource,
     decimal? BankShares, decimal? BankValue, decimal? BankCost,
-    LedgerResult? Ledger, string? PriceError)
+    LedgerResult? Ledger, string? PriceError,
+    /// <summary>When the price is an intraday quote: the time it traded (UTC). Null for a daily close.</summary>
+    DateTime? PriceTime = null)
 {
     public decimal? Gain => Value is decimal v && Cost is decimal c ? v - c : null;
     public decimal? GainPct => Gain is decimal g && Cost is decimal c && c != 0 ? Math.Round(g / Math.Abs(c) * 100, 2) : null;
@@ -87,6 +89,17 @@ public class InvestmentPortfolio(AppDbContext db, IEncryptionService encryption)
             var last2 = await db.SecurityPrices.AsNoTracking().Where(p => p.SecurityId == s.Id).OrderByDescending(p => p.Date).Take(2).ToListAsync();
             if (last2.Count > 0) latest[s.Symbol] = (last2[0].Date, last2[0].Close, last2.Count > 1 ? last2[1].Close : null);
         }
+        // Intraday quotes (IntradayQuoteService): used when they're for a later trading day than the
+        // last close, or the same day before the close is in. The trading day is New York's.
+        var quotes = new Dictionary<string, (decimal Price, DateTime At, decimal? Prev)>();
+        var ny = TimeZoneInfo.FindSystemTimeZoneById("America/New_York");
+        foreach (var s in securities.Values.Where(s => s.LastPrice is > 0 && s.LastPriceAt != null))
+        {
+            var quoteDay = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(s.LastPriceAt!.Value, DateTimeKind.Utc), ny));
+            if (latest.TryGetValue(s.Symbol, out var close) && close.Date >= quoteDay) continue;   // the official close is as new or newer
+            var prev = s.PreviousClose ?? (latest.TryGetValue(s.Symbol, out var c) ? c.Close : (decimal?)null);
+            quotes[s.Symbol] = (s.LastPrice!.Value, s.LastPriceAt.Value, prev);
+        }
 
         var positions = new List<Position>();
         var cash = new Dictionary<int, decimal>();
@@ -116,7 +129,9 @@ public class InvestmentPortfolio(AppDbContext db, IEncryptionService encryption)
                 else { shares = bShares ?? 0; cost = bCost; source = "bank"; }
 
                 decimal? price = null; DateOnly? priceDate = null; decimal? prev = null; string priceSource = "none";
-                if (latest.TryGetValue(sym, out var lp)) { price = lp.Close; priceDate = lp.Date; prev = lp.Prev; priceSource = "market"; }
+                DateTime? priceTime = null;
+                if (quotes.TryGetValue(sym, out var q)) { price = q.Price; priceDate = DateOnly.FromDateTime(q.At); priceTime = q.At; prev = q.Prev; priceSource = "market"; }
+                else if (latest.TryGetValue(sym, out var lp)) { price = lp.Close; priceDate = lp.Date; prev = lp.Prev; priceSource = "market"; }
                 else if (bValue is decimal bv && bShares is decimal bs && bs != 0) { price = Math.Round(bv / bs, 4); priceDate = latestHoldingDate.GetValueOrDefault(a.Id); priceSource = "bank"; }
                 else if (ledger is not null && trades[(a.Id, sym)].LastOrDefault(t => t.Price is > 0) is { } lastTrade)
                 { price = lastTrade.Price; priceDate = lastTrade.Date; priceSource = "trade"; }
@@ -124,7 +139,7 @@ public class InvestmentPortfolio(AppDbContext db, IEncryptionService encryption)
                 decimal? value = price is decimal px ? Math.Round(px * shares, 2) : (source == "bank" ? bValue : null);
                 if (shares == 0 && ledger is not null && ledger.Realized.Count == 0 && ledger.Income.Count == 0 && b.Count == 0) continue;
                 positions.Add(new Position(a.Id, a.Name, sym, name, shares, cost, price, priceDate, prev, value, source, priceSource,
-                    bShares, bValue, bCost, ledger, sec?.LastError));
+                    bShares, bValue, bCost, ledger, sec?.LastError, priceTime));
             }
             // Cash: what the bank says the account is worth beyond its holdings.
             if (values.TryGetValue(a.Id, out var av) && bank.Count > 0 && bank.All(x => x.MarketValue != null))
