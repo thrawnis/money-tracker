@@ -17,6 +17,12 @@ export const WHATS_NEW_DAYS = 14;
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    date: '2026-12-04',
+    items: [
+      'Possible Transfers no longer suggests pairs between two credit cards, and imports no longer link transactions on two credit cards as a transfer. A payment on one card and a charge or refund for the same amount on another aren\'t money moved between them.',
+    ],
+  },
+  {
     date: '2026-12-02',
     items: [
       'Each account\'s opening balance now appears as the first row of its register, dated just before the first transaction. Click the amount to change it; the account\'s balance and every running balance update to match. (It isn\'t a transaction, so it doesn\'t show up as income or spending in reports.)',

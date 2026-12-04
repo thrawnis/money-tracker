@@ -1178,6 +1178,8 @@ public class ImportController(
     // memo. Checks both already-committed transactions (from prior imports/entries)
     // and rows created earlier in this same import call (for multi-account files).
     // Returns null if there is no match or more than one candidate (ambiguous).
+    private Dictionary<int, AccountType>? accountTypes;
+
     private async Task<Transaction?> FindTransferMatchAsync(
         string userId,
         string dek,
@@ -1190,6 +1192,10 @@ public class ImportController(
     {
         var normMemo = NormalizeMemo(memo);
         var targetAmount = -amount;
+        // Account types, for TransferMatcher.CanPair (never card ↔ card); loaded once per request.
+        var types = accountTypes ??= await db.Accounts.Where(a => a.UserId == userId).ToDictionaryAsync(a => a.Id, a => a.Type);
+        var fromType = types.GetValueOrDefault(excludeAccountId);
+        bool Pairable(int otherAccountId) => types.TryGetValue(otherAccountId, out var t) && TransferMatcher.CanPair(fromType, t);
 
         var dbCandidates = await db.Transactions
             .Where(t => t.Account.UserId == userId
@@ -1203,6 +1209,7 @@ public class ImportController(
             .Where(t => !claimedExistingIds.Contains(t.Id))
             .Concat(openBatchTransactions.Where(t =>
                 t.AccountId != excludeAccountId && t.Date == date && t.Amount == targetAmount))
+            .Where(t => Pairable(t.AccountId))
             .Where(t => NormalizeMemo(encryption.Decrypt(t.MemoEncrypted, dek)) == normMemo)
             .ToList();
 

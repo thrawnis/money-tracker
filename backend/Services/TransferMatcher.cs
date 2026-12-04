@@ -22,6 +22,15 @@ public class TransferMatcher(AppDbContext db, IEncryptionService encryption)
     public const int DefaultDays = 3;
     public const int MaxDays = 5;
 
+    /// <summary>
+    /// Whether money between two kinds of account can be a transfer. Never between two
+    /// credit cards: a payment on one card and a charge or refund on another for the same
+    /// amount is a coincidence, not money moved between them. Used by Possible Transfers
+    /// and by the import's automatic transfer linking.
+    /// </summary>
+    public static bool CanPair(AccountType a, AccountType b) =>
+        !(a == AccountType.CreditCard && b == AccountType.CreditCard);
+
     public record Side(int Id, int AccountId, string AccountName, DateOnly Date, decimal Amount,
         string? Payee, string? Memo, string? Category);
 
@@ -63,6 +72,7 @@ public class TransferMatcher(AppDbContext db, IEncryptionService encryption)
                 foreach (var i in ins)
                 {
                     if (o.AccountId == i.AccountId) continue;
+                    if (!CanPair(o.Account.Type, i.Account.Type)) continue;
                     var gap = Math.Abs(o.Date.DayNumber - i.Date.DayNumber);
                     if (gap > days) continue;
                     if (dismissed.Contains((Math.Min(o.Id, i.Id), Math.Max(o.Id, i.Id)))) continue;
