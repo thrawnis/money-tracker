@@ -112,13 +112,19 @@ public class PriceClient(IHttpClientFactory httpFactory, IConfiguration config)
 /// full history the first time a symbol is seen, then the days since. One
 /// fetch at a time app-wide (free API plans are rate limited).
 /// </summary>
-public class PriceService(AppDbContext db, PriceClient client, IEncryptionService encryption, ILogger<PriceService> logger)
+public class PriceService(AppDbContext db, PriceClient client, IEncryptionService encryption, ILogger<PriceService> logger, IConfiguration config)
 {
     private static readonly SemaphoreSlim Gate = new(1, 1);
     /// <summary>The first fetch for a symbol reaches back this far (trend charts up to "Max").</summary>
     private static readonly DateOnly HistoryStart = new(1990, 1, 1);
 
     public bool IsConfigured => client.IsConfigured;
+    /// <summary>
+    /// How many days of intraday prices are kept for the 1-day and 5-day charts
+    /// (PRICE_INTRADAY_HISTORY_DAYS; default 7; 0 = keep none).
+    /// </summary>
+    public static int QuoteHistoryDays(IConfiguration config) =>
+        config.GetValue<int?>("Prices:IntradayHistoryDays") is int d ? Math.Clamp(d, 0, 3650) : 7;
 
     public static string Normalize(string symbol) => symbol.Trim().ToUpperInvariant();
 
@@ -175,6 +181,7 @@ public class PriceService(AppDbContext db, PriceClient client, IEncryptionServic
         if (held.Count == 0) return 0;
         var secs = await EnsureSecuritiesAsync(held);
         var updated = 0;
+        var keepDays = QuoteHistoryDays(config);
         await Gate.WaitAsync(ct);
         try
         {
@@ -190,11 +197,23 @@ public class PriceService(AppDbContext db, PriceClient client, IEncryptionServic
                         .SetProperty(x => x.LastPrice, q.Last)
                         .SetProperty(x => x.LastPriceAt, q.At)
                         .SetProperty(x => x.PreviousClose, q.PrevClose), ct);
+                    // Keep it for the intraday charts — once per trade time (outside market
+                    // hours the latest trade doesn't change, so nothing new is added).
+                    var at = DateTime.SpecifyKind(q.At, DateTimeKind.Utc);
+                    if (keepDays > 0 && !await db.SecurityQuotes.AnyAsync(x => x.SecurityId == sec.Id && x.At == at, ct))
+                    {
+                        db.SecurityQuotes.Add(new SecurityQuote { SecurityId = sec.Id, At = at, Price = q.Last });
+                        try { await db.SaveChangesAsync(ct); }
+                        catch (DbUpdateException) { db.ChangeTracker.Clear(); }   // another update saved the same one
+                    }
                     updated++;
                 }
             }
         }
         finally { Gate.Release(); }
+        // Intraday history older than the setting is removed (all of it when set to 0).
+        var cutoff = DateTime.UtcNow.AddDays(-keepDays);
+        await db.SecurityQuotes.Where(q => q.At < cutoff).ExecuteDeleteAsync(ct);
         return updated;
     }
 

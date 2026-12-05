@@ -119,3 +119,17 @@ public class SecurityPrice
     public decimal Close { get; set; }
     public decimal? AdjClose { get; set; }
 }
+
+/// <summary>
+/// An intraday price (stocks/ETFs), one per update with a new trade time; kept
+/// PRICE_INTRADAY_HISTORY_DAYS days (default 7) for the 1-day and 5-day price charts.
+/// </summary>
+public class SecurityQuote
+{
+    public int Id { get; set; }
+    public int SecurityId { get; set; }
+    public Security Security { get; set; } = null!;
+    /// <summary>When it traded (UTC).</summary>
+    public DateTime At { get; set; }
+    public decimal Price { get; set; }
+}

@@ -97,6 +97,8 @@ services:
       Prices__BaseUrl: ${PRICE_BASE_URL:-}
       # Minutes between intraday price updates for stocks/ETFs, on the clock (60 = on the hour, recommended for Tiingo's free plan; 0 = daily closes only).
       Prices__RefreshMinutes: ${PRICE_REFRESH_MINUTES:-60}
+      # Days of intraday prices kept for the 1-day/5-day charts (0 = none).
+      Prices__IntradayHistoryDays: ${PRICE_INTRADAY_HISTORY_DAYS:-7}
       Ai__Provider: ${AI_PROVIDER:-}
       Ai__BaseUrl: ${AI_BASE_URL:-}
       Ai__ApiKey: ${AI_API_KEY:-}

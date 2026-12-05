@@ -19,6 +19,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   {
     date: '2026-12-05',
     items: [
+      'Each stock or ETF\'s page now has 1D and 5D price charts built from its hourly prices, so you can see how it moved during the day and over the last week. The last 7 days of hourly prices are kept (the server owner can change how many).',
       'Investments: stocks and ETFs now get their latest price every hour on the hour (the server owner can change how often), so values and today\'s change move during the trading day. The page shows the time of the price. Mutual funds still update once a day, after they publish their price.',
     ],
   },

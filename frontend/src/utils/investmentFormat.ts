@@ -1,6 +1,8 @@
 import type { Period } from '../api/investments';
 
 export const PERIODS: Period[] = ['1W', '1M', '3M', '6M', 'YTD', '1Y', '5Y', 'MAX'];
+/** A holding's price chart also offers intraday periods (from the kept hourly prices). */
+export const PRICE_PERIODS: Period[] = ['1D', '5D', '1M', '3M', '6M', 'YTD', '1Y', '5Y', 'MAX'];
 export const periodLabel = (p: Period) => (p === 'MAX' ? 'Max' : p);
 
 export const money = (n?: number | null, digits = 2) =>

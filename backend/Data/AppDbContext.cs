@@ -40,6 +40,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<InvestmentLotPick> InvestmentLotPicks => Set<InvestmentLotPick>();
     public DbSet<Security> Securities => Set<Security>();
     public DbSet<SecurityPrice> SecurityPrices => Set<SecurityPrice>();
+    public DbSet<SecurityQuote> SecurityQuotes => Set<SecurityQuote>();
     public DbSet<LoanDetails> LoanDetails => Set<LoanDetails>();
     public DbSet<AiConversation> AiConversations => Set<AiConversation>();
     public DbSet<AiMessage> AiMessages => Set<AiMessage>();
@@ -295,6 +296,13 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             e.HasIndex(x => x.Symbol).IsUnique();
             e.Property(x => x.LastPrice).HasPrecision(20, 6);
             e.Property(x => x.PreviousClose).HasPrecision(20, 6);
+        });
+        modelBuilder.Entity<SecurityQuote>(e =>
+        {
+            e.HasOne(q => q.Security).WithMany().HasForeignKey(q => q.SecurityId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(q => new { q.SecurityId, q.At }).IsUnique();
+            e.HasIndex(q => q.At);
+            e.Property(q => q.Price).HasPrecision(20, 6);
         });
         modelBuilder.Entity<SecurityPrice>(e =>
         {

@@ -5,7 +5,7 @@ import { getInvestments, getInvestmentHistory, getSecurity, tradeLabel, type Per
 import LineChart from '../components/LineChart';
 import Change from '../components/GainChange';
 import TradeDialog from '../components/TradeDialog';
-import { PERIODS, periodLabel, money, pct, shares, priceTimeLabel } from '../utils/investmentFormat';
+import { PRICE_PERIODS, periodLabel, money, pct, shares, priceTimeLabel } from '../utils/investmentFormat';
 import styles from './Investments.module.css';
 
 /** One security: its price trend over any period, your position(s), open lots, sales, dividends and trades. */
@@ -63,18 +63,25 @@ export default function SecurityDetail() {
           <div>
             <h3 className={styles.cardTitle}>Price</h3>
             <span className={styles.muted}>
-              {d.prices.changePct != null && <>Return over {period === 'MAX' ? 'all time' : periodLabel(period)}: <strong>{pct(d.prices.changePct)}</strong> with dividends</>}
-              {d.prices.priceChangePct != null && <> · price {pct(d.prices.priceChangePct)}</>}
+              {d.intraday ? (
+                d.intraday.changePct != null && <>{period === '1D' ? 'Today' : 'Last 5 trading days'}: <strong>{pct(d.intraday.changePct)}</strong> · hourly prices</>
+              ) : d.prices.changePct != null && <>Return over {period === 'MAX' ? 'all time' : period === '1D' || period === '5D' ? 'the last few trading days' : periodLabel(period)}: <strong>{pct(d.prices.changePct)}</strong> with dividends</>}
+              {!d.intraday && d.prices.priceChangePct != null && <> · price {pct(d.prices.priceChangePct)}</>}
               {d.prices.low52 != null && <> · 52-week range {money(d.prices.low52)} – {money(d.prices.high52)}</>}
             </span>
           </div>
           <div className={styles.periods} role="group" aria-label="Period">
-            {PERIODS.map(p => <button key={p} className={`${styles.period} ${p === period ? styles.periodActive : ''}`} aria-pressed={p === period} onClick={() => setPeriod(p)}>{periodLabel(p)}</button>)}
+            {PRICE_PERIODS.map(p => <button key={p} className={`${styles.period} ${p === period ? styles.periodActive : ''}`} aria-pressed={p === period} onClick={() => setPeriod(p)}>{periodLabel(p)}</button>)}
           </div>
         </div>
-        {d.prices.dates.length > 1
+        {d.intraday && d.intraday.times.length > 1
+          ? <LineChart dates={d.intraday.times} timeAxis series={[{ key: 'price', label: `${d.symbol} price`, slot: 1, values: d.intraday.price }]} height={260} label={`${d.symbol} hourly price`} zeroBaseline={false} />
+          : d.prices.dates.length > 1
           ? <LineChart dates={d.prices.dates} series={[{ key: 'close', label: `${d.symbol} close`, slot: 1, values: d.prices.close }]} height={260} label={`${d.symbol} closing price`} zeroBaseline={false} />
           : <p className={styles.muted}>{d.priceError ? 'No price history for this symbol.' : 'No market price history yet — prices come from the price service once set up.'}</p>}
+        {(period === '1D' || period === '5D') && !(d.intraday && d.intraday.times.length > 1) && d.prices.dates.length > 1 && (
+          <p className={styles.small}>Hourly prices aren't available for this holding{d.intraday ? ' yet' : ' (mutual funds price once a day)'} — showing daily closing prices.</p>
+        )}
       </section>
 
       {mine && mine.dates.length > 1 && (

@@ -1574,6 +1574,34 @@ namespace MoneyTracker.Migrations
                     b.ToTable("SecurityPrices");
                 });
 
+            modelBuilder.Entity("MoneyTracker.Models.SecurityQuote", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("At")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<decimal>("Price")
+                        .HasPrecision(20, 6)
+                        .HasColumnType("numeric(20,6)");
+
+                    b.Property<int>("SecurityId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("At");
+
+                    b.HasIndex("SecurityId", "At")
+                        .IsUnique();
+
+                    b.ToTable("SecurityQuotes");
+                });
+
             modelBuilder.Entity("MoneyTracker.Models.SimpleFinAccount", b =>
                 {
                     b.Property<int>("Id")
@@ -2399,6 +2427,17 @@ namespace MoneyTracker.Migrations
                 });
 
             modelBuilder.Entity("MoneyTracker.Models.SecurityPrice", b =>
+                {
+                    b.HasOne("MoneyTracker.Models.Security", "Security")
+                        .WithMany()
+                        .HasForeignKey("SecurityId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Security");
+                });
+
+            modelBuilder.Entity("MoneyTracker.Models.SecurityQuote", b =>
                 {
                     b.HasOne("MoneyTracker.Models.Security", "Security")
                         .WithMany()

@@ -34,6 +34,8 @@ public class InvestmentsController(
 
     private static DateOnly PeriodStart(string? period, DateOnly today) => (period ?? "1Y").ToUpperInvariant() switch
     {
+        "1D" => today.AddDays(-7),    // daily fallback when there are no intraday prices (mutual funds)
+        "5D" => today.AddDays(-10),
         "1W" => today.AddDays(-7),
         "1M" => today.AddMonths(-1),
         "3M" => today.AddMonths(-3),
@@ -158,6 +160,35 @@ public class InvestmentsController(
         decimal? Ret(Func<(DateOnly Date, decimal Close, decimal? Adj), decimal?> pick) =>
             inPeriod.Count > 1 && pick(inPeriod[0]) is decimal a && a != 0 && pick(inPeriod[^1]) is decimal b ? Math.Round((b - a) / a * 100, 2) : null;
 
+        // 1D / 5D: the intraday prices kept (PRICE_INTRADAY_HISTORY_DAYS) for the last 1 or 5
+        // New York trading days — stocks and ETFs. Without any (mutual funds, or none yet),
+        // the daily closes above are shown instead.
+        object? intraday = null;
+        var p0 = (period ?? "").ToUpperInvariant();
+        if (sec is not null && p0 is "1D" or "5D")
+        {
+            var ny = TimeZoneInfo.FindSystemTimeZoneById("America/New_York");
+            var quotes = await db.SecurityQuotes.AsNoTracking().Where(q => q.SecurityId == sec.Id).OrderBy(q => q.At).ToListAsync();
+            var days = quotes.Select(q => DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(q.At, DateTimeKind.Utc), ny)))
+                .Distinct().OrderByDescending(d => d).Take(p0 == "1D" ? 1 : 5).ToHashSet();
+            var shown = quotes.Where(q => days.Contains(DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(q.At, DateTimeKind.Utc), ny)))).ToList();
+            if (shown.Count > 0)
+            {
+                // Change over the day(s): from the close before the first day shown (else the first price).
+                var firstDay = days.Min();
+                var before = await db.SecurityPrices.AsNoTracking().Where(p => p.SecurityId == sec.Id && p.Date < firstDay)
+                    .OrderByDescending(p => p.Date).Select(p => (decimal?)p.Close).FirstOrDefaultAsync();
+                var basis = before ?? shown[0].Price;
+                intraday = new
+                {
+                    times = shown.Select(q => DateTime.SpecifyKind(q.At, DateTimeKind.Utc)),
+                    price = shown.Select(q => q.Price),
+                    changePct = basis != 0 ? Math.Round((shown[^1].Price - basis) / basis * 100, 2) : (decimal?)null,
+                    keptDays = PriceService.QuoteHistoryDays(HttpContext.RequestServices.GetRequiredService<IConfiguration>()),
+                };
+            }
+        }
+
         var dek = user.EncryptedDataKey;
         var trades = data.Trades.Where(kv => kv.Key.Symbol == sym).SelectMany(kv => kv.Value)
             .OrderByDescending(t => t.Date).ThenByDescending(t => t.Id).ToList();
@@ -177,6 +208,7 @@ public class InvestmentsController(
                 changePct = Ret(p => p.Adj ?? p.Close), priceChangePct = Ret(p => p.Close),
                 high52 = yearPrices.Count > 0 ? yearPrices.Max() : (decimal?)null, low52 = yearPrices.Count > 0 ? yearPrices.Min() : (decimal?)null,
             },
+            intraday,
             positions = mine.Select(p => new
             {
                 p.AccountId, p.AccountName, p.Shares, p.Cost, p.Price, p.PriceDate, p.PriceTime, p.PriceSource, p.Value, p.Gain, p.GainPct, p.DayChange, p.AvgCost,

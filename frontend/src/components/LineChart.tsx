@@ -18,7 +18,17 @@ interface Props {
   label: string;
   /** Start the axis at $0 (balances, totals). Off for prices, where the movement is the point. */
   zeroBaseline?: boolean;
+  /** `dates` are times (ISO), e.g. intraday prices: label times instead of days. */
+  timeAxis?: boolean;
 }
+
+/** Time labels: "2 PM" within one day, "Mon 2 PM" across days; the tooltip gets the full date and time. */
+const timeLabel = (iso: string, oneDay: boolean, full: boolean) => {
+  const dt = new Date(iso);
+  if (full) return dt.toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  const hour = dt.toLocaleTimeString('en-US', { hour: 'numeric', minute: dt.getMinutes() ? '2-digit' : undefined });
+  return oneDay ? hour : `${dt.toLocaleDateString('en-US', { weekday: 'short' })} ${hour}`;
+};
 
 const PAD = { top: 10, right: 12, bottom: 24, left: 64 };
 
@@ -53,7 +63,7 @@ function niceTicks(min: number, max: number, count = 5): number[] {
  * grid, direct labels at the line ends, a legend for 2+ series, and a
  * crosshair tooltip showing every series at the hovered date.
  */
-export default function LineChart({ dates, series, height = 260, label, zeroBaseline = true }: Props) {
+export default function LineChart({ dates, series, height = 260, label, zeroBaseline = true, timeAxis = false }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(600);
   const [hover, setHover] = useState<number | null>(null);
@@ -99,6 +109,12 @@ export default function LineChart({ dates, series, height = 260, label, zeroBase
     return d;
   };
 
+  const oneDay = timeAxis && dates.length > 1 && new Date(dates[0]).toDateString() === new Date(dates[dates.length - 1]).toDateString();
+  // Compact ($12k) normally; dollars and cents when the ticks are less than a dollar apart (a price moving by cents).
+  const tickStep = ticks.length > 1 ? Math.abs(ticks[1] - ticks[0]) : 1;
+  const tickLabel = (t: number) => (tickStep < 1
+    ? t.toLocaleString('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 2, maximumFractionDigits: 2 })
+    : compact(t));
   const spanYears = dates.length > 1
     && new Date(dates[dates.length - 1]).getTime() - new Date(dates[0]).getTime() > 400 * 864e5;
   const xTickCount = Math.max(2, Math.min(6, Math.floor(plotW / 110)));
@@ -157,13 +173,13 @@ export default function LineChart({ dates, series, height = 260, label, zeroBase
           <g key={t}>
             <line x1={PAD.left} x2={PAD.left + plotW} y1={y(t)} y2={y(t)}
               stroke="var(--grid)" strokeWidth={t === 0 ? 1.5 : 1} />
-            <text className={styles.tick} x={PAD.left - 8} y={y(t)} dy="0.32em" textAnchor="end">{compact(t)}</text>
+            <text className={styles.tick} x={PAD.left - 8} y={y(t)} dy="0.32em" textAnchor="end">{tickLabel(t)}</text>
           </g>
         ))}
         {xTicks.map(i => (
           <text key={i} className={styles.tick} x={x(i)} y={height - 6}
             textAnchor={i === 0 ? 'start' : i === dates.length - 1 ? 'end' : 'middle'}>
-            {day(dates[i], !spanYears)}
+            {timeAxis ? timeLabel(dates[i], oneDay, false) : day(dates[i], !spanYears)}
           </text>
         ))}
 
@@ -196,7 +212,7 @@ export default function LineChart({ dates, series, height = 260, label, zeroBase
             right: tipOnLeft ? width - tipLeft + 12 : undefined,
           }}
         >
-          <div className={styles.tooltipDate}>{day(dates[hover], true)}</div>
+          <div className={styles.tooltipDate}>{timeAxis ? timeLabel(dates[hover], oneDay, true) : day(dates[hover], true)}</div>
           {series.map(s => (
             <div key={s.key} className={styles.tooltipRow}>
               <span className={styles.legendItem}>

@@ -1,7 +1,7 @@
 import api from './client';
 
 export type TradeType = 'Buy' | 'Sell' | 'Dividend' | 'Reinvest' | 'Split' | 'TransferIn' | 'TransferOut';
-export type Period = '1W' | '1M' | '3M' | '6M' | 'YTD' | '1Y' | '5Y' | 'MAX';
+export type Period = '1D' | '5D' | '1W' | '1M' | '3M' | '6M' | 'YTD' | '1Y' | '5Y' | 'MAX';
 
 export interface Holding {
   accountId: number;
@@ -124,6 +124,8 @@ export interface SecurityDetail {
   priceError?: string | null;
   pricesFrom?: string | null;
   prices: { dates: string[]; close: number[]; changePct?: number | null; priceChangePct?: number | null; high52?: number | null; low52?: number | null };
+  /** 1D/5D: kept intraday prices (stocks/ETFs). Absent for mutual funds or before any are kept. */
+  intraday?: { times: string[]; price: number[]; changePct?: number | null; keptDays: number } | null;
   positions: (Omit<Holding, 'symbol' | 'name' | 'weight' | 'mismatch' | 'realized' | 'dividends' | 'priceError' | 'closed'> & {
     bankCost?: number | null;
     lots: Lot[];
