@@ -50,6 +50,8 @@ public record BackupSnapshot
     public List<BInvestmentTrade> InvestmentTrades { get; init; } = [];
     /// <summary>Holdings the brokerage reported, day by day (bank sync). Absent in older backups.</summary>
     public List<BHolding> Holdings { get; init; } = [];
+    /// <summary>Reconciliation checkpoints. Absent in older backups.</summary>
+    public List<BCheckpoint> Checkpoints { get; init; } = [];
     public List<BBill> Bills { get; init; } = [];
     public BIous Ious { get; init; } = new();
     public List<BReport> Reports { get; init; } = [];
@@ -64,7 +66,7 @@ public record BackupSnapshot
         ["iouPeople"] = Ious.People.Count, ["iouEntries"] = Ious.Entries.Count, ["iouPayments"] = Ious.Payments.Count,
         ["iouAllocations"] = Ious.Allocations.Count, ["reports"] = Reports.Count,
         ["valueHistory"] = Accounts.Sum(a => a.ValueHistory.Count), ["loans"] = Accounts.Count(a => a.Loan is not null),
-        ["investmentTrades"] = InvestmentTrades.Count, ["holdings"] = Holdings.Count,
+        ["investmentTrades"] = InvestmentTrades.Count, ["holdings"] = Holdings.Count, ["checkpoints"] = Checkpoints.Count,
     };
 }
 
@@ -87,7 +89,10 @@ public record BSplit(int? CategoryId, decimal Amount, string? Memo);
 public record BImported(string? Payee, string? Memo, DateOnly? Date, decimal? Amount, string? ExternalId, string? Source, DateTime? At);
 public record BTransaction(int Id, int AccountId, DateOnly Date, DateOnly? PostDate, string? CheckNumber, int? PayeeId, int? CategoryId,
     string? Memo, decimal Amount, TransactionStatus Status, bool IsVoided, int? TransferTransactionId, int? TransferAccountId,
-    int? ScheduledTransactionId, List<BSplit> Splits, BImported? Imported, DateTime CreatedAt, DateTime UpdatedAt);
+    int? ScheduledTransactionId, List<BSplit> Splits, BImported? Imported, DateTime CreatedAt, DateTime UpdatedAt,
+    /// <summary>Flag for review cleared (reconciliation); absent in older backups.</summary>
+    bool CheckpointReviewed = false);
+public record BCheckpoint(int AccountId, DateOnly Date, decimal StatementBalance, bool MarkedReconciled, string? Notes, DateTime CreatedAt);
 public record BBill(int Id, string Name, int AccountId, int? PayeeId, int? CategoryId, int? TransferAccountId, string? Memo, decimal Amount,
     int FrequencyInterval, FrequencyUnit FrequencyUnit, DateOnly NextDueDate, int? DaysOfWeekMask, int ReminderDays,
     bool AutoCreate, int AutoCreateDaysAhead, bool IsActive, DateTime CreatedAt);
@@ -165,7 +170,9 @@ public class BackupSnapshotBuilder(AppDbContext db, IEncryptionService encryptio
                 t.Splits.OrderBy(s => s.Id).Select(s => new BSplit(s.CategoryId, s.Amount, D(s.MemoEncrypted))).ToList(),
                 t.ImportedAt is null ? null : new BImported(D(t.ImportedPayeeEncrypted), D(t.ImportedMemoEncrypted), t.ImportedDate,
                     t.ImportedAmount, t.ImportExternalId, D(t.ImportSourceEncrypted), t.ImportedAt),
-                t.CreatedAt, t.UpdatedAt)));
+                t.CreatedAt, t.UpdatedAt, t.CheckpointReviewed)));
+            snap.Checkpoints.AddRange((await db.AccountCheckpoints.AsNoTracking().Where(c => c.UserId == uid && ids.Contains(c.AccountId)).OrderBy(c => c.Id).ToListAsync())
+                .Select(c => new BCheckpoint(c.AccountId, c.Date, c.StatementBalance, c.MarkedReconciled, D(c.NotesEncrypted), c.CreatedAt)));
             var trades = await db.InvestmentTrades.AsNoTracking().Include(t => t.LotPicks)
                 .Where(t => t.UserId == uid && ids.Contains(t.AccountId)).OrderBy(t => t.Id).ToListAsync();
             snap.InvestmentTrades.AddRange(trades.Select(t => new BInvestmentTrade(t.Id, t.AccountId, t.Date, t.Type,

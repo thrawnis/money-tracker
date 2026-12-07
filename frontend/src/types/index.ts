@@ -43,6 +43,8 @@ export interface TransactionSplit {
 
 export interface Transaction {
   id: number;
+  /** Added after a reconciliation checkpoint but dated on or before it: flagged for review. */
+  needsReview?: boolean;
   accountId: number;
   date: string;           // ISO date string YYYY-MM-DD
   postDate?: string;      // Date transaction posted to statement (optional)

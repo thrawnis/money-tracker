@@ -222,6 +222,7 @@ builder.Services.AddHttpClient(PriceClient.HttpClientName, c => c.Timeout = Time
 builder.Services.AddScoped<PriceClient>();
 builder.Services.AddScoped<PriceService>();
 builder.Services.AddScoped<InvestmentPortfolio>();
+builder.Services.AddScoped<CheckpointService>();
 builder.Services.AddSingleton<PriceRefreshQueue>();
 builder.Services.AddHostedService<PriceRefreshService>();
 builder.Services.AddHostedService<IntradayQuoteService>();

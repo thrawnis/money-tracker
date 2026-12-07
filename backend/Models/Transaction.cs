@@ -94,6 +94,11 @@ public class Transaction
 
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
+
+    // Added after a reconciliation checkpoint but dated on or before it, the
+    // transaction is flagged for review (a possible duplicate or mistake); the
+    // user saying it's fine sets this, which clears the flag.
+    public bool CheckpointReviewed { get; set; }
 }
 
 public class TransactionSplit

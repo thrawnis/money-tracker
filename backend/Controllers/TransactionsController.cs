@@ -17,7 +17,8 @@ public class TransactionsController(
     AppDbContext db,
     IEncryptionService encryption,
     UserManager<ApplicationUser> userManager,
-    IAuditService audit) : ControllerBase
+    IAuditService audit,
+    CheckpointService checkpoints) : ControllerBase
 {
     private string? GetUserId() => User.FindFirstValue(ClaimTypes.NameIdentifier);
 
@@ -93,9 +94,11 @@ public class TransactionsController(
         return null;
     }
 
-    private object MapTransaction(Transaction tx, string dek, decimal? runningBalance = null) => new
+    private object MapTransaction(Transaction tx, string dek, decimal? runningBalance = null, bool needsReview = false) => new
     {
         id                    = tx.Id,
+        // Added after a reconciliation checkpoint but dated on or before it (see CheckpointService).
+        needsReview           = needsReview,
         accountId             = tx.AccountId,
         date                  = tx.Date,
         postDate              = tx.PostDate,
@@ -349,8 +352,9 @@ public class TransactionsController(
             .Select(r => (decimal?)r.RunningBalance)
             .LastOrDefault() ?? openingBalance;
 
+        var flagged = await checkpoints.FlaggedIdsAsync(user.Id, accountId);
         var items = loaded
-            .Select(t => MapTransaction(t, dek, balances.GetValueOrDefault(t.Id)))
+            .Select(t => MapTransaction(t, dek, balances.GetValueOrDefault(t.Id), flagged.Contains(t.Id)))
             .ToList();
 
         // A balance-only bank-synced account's headline balance is the bank's

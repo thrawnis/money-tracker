@@ -18,6 +18,8 @@ import { getInstitutions } from '../api/institutions';
 import type { Account, Transaction, Category, ScheduledTransaction, Institution } from '../types';
 import TransactionForm, { type SplitInput } from '../components/TransactionForm';
 import ReceiptScanner from '../components/ReceiptScanner';
+import ReconcileDialog from '../components/ReconcileDialog';
+import { getCheckpoints, deleteCheckpoint, markReviewed, type Checkpoint, type CheckpointList } from '../api/checkpoints';
 import AccountEditModal from '../components/AccountEditModal';
 import type { ExtractedReceipt } from '../api/receipts';
 import styles from './AccountRegister.module.css';
@@ -142,6 +144,11 @@ export default function AccountRegister() {
   // The opening balance row's amount while it's being edited (null = not editing).
   const [openingDraft, setOpeningDraft] = useState<string | null>(null);
   const [openingBusy, setOpeningBusy] = useState(false);
+  // A one-line message above the register (opening balance, reconciliation) — not setError, which replaces the page.
+  const [regMessage, setRegMessage] = useState<{ text: string; kind: 'ok' | 'error' } | null>(null);
+  // Reconciliation checkpoints, re-read whenever the transactions reload (they're re-checked against them).
+  const [checkpointData, setCheckpointData] = useState<CheckpointList | null>(null);
+  const [showReconcile, setShowReconcile] = useState(false);
   const [allAccounts, setAllAccounts] = useState<Account[]>([]);
   const [institutions, setInstitutions] = useState<Institution[]>([]);
   const [showEditModal, setShowEditModal] = useState(false);
@@ -154,6 +161,12 @@ export default function AccountRegister() {
 
   // Past transactions — loaded in pages, accumulated
   const [pastTxs, setPastTxs] = useState<Transaction[]>([]);
+  const [checkpointsVersion, setCheckpointsVersion] = useState(0);
+  useEffect(() => {
+    let stale = false;
+    getCheckpoints(accountId).then(d => { if (!stale) setCheckpointData(d); }).catch(() => { /* the register works without them */ });
+    return () => { stale = true; };
+  }, [accountId, pastTxs, checkpointsVersion]);
   const [pastTotal, setPastTotal] = useState(0);
   const [pastPage, setPastPage] = useState(1);
   const [loadingPast, setLoadingPast] = useState(false);
@@ -1204,6 +1217,13 @@ export default function AccountRegister() {
             <span className={styles.categoryMissing} title="No payee — click the row to set one">Missing</span>
           ))}
         <IouBadgeChip badge={iouBadges.get(tx.id)} onOpen={() => navigate('/ious')} />
+        {tx.needsReview && (
+          <span className={styles.reviewFlag} onClick={e => e.stopPropagation()}
+            title="Added after you reconciled this account, but dated before the reconciliation — check it isn't a duplicate or a mistake">
+            ⚠ Check — added after reconciling
+            <button className={styles.reviewOk} onClick={() => void reviewTx(tx.id)}>Looks right</button>
+          </span>
+        )}
         {/* On phones the Category column is hidden; show it under the payee. */}
         {!tx.transferTransactionId && (
           <span className={styles.mobileSub}>{getCategoryLabel(tx, categories) || 'No category'}</span>
@@ -1334,7 +1354,7 @@ export default function AccountRegister() {
   const saveOpening = async () => {
     if (!account || openingDraft === null) return;
     const value = Number(openingDraft.replace(/[$,\s]/g, ''));
-    if (openingDraft.trim() === '' || !Number.isFinite(value)) { setError('Enter the opening balance as a number, e.g. 1250.00 or -300.'); return; }
+    if (openingDraft.trim() === '' || !Number.isFinite(value)) { setRegMessage({ kind: 'error', text: 'Enter the opening balance as a number, e.g. 1250.00 or -300.' }); return; }
     if (Math.round(value * 100) === Math.round(account.openingBalance * 100)) { setOpeningDraft(null); return; }
     setOpeningBusy(true);
     try {
@@ -1343,7 +1363,7 @@ export default function AccountRegister() {
       setOpeningDraft(null);
       reload();
     } catch (err) {
-      setError((err as { response?: { data?: { message?: string } } })?.response?.data?.message ?? 'Failed to change the opening balance.');
+      setRegMessage({ kind: 'error', text: (err as { response?: { data?: { message?: string } } })?.response?.data?.message ?? 'Failed to change the opening balance.' });
     } finally { setOpeningBusy(false); }
   };
   const openingRow = account && isDateSort && !hasMorePast && !filtersActive && !initialLoading && (
@@ -1383,11 +1403,64 @@ export default function AccountRegister() {
     </tr>
   );
 
+  // Reconciliation checkpoints sit among the transactions at their date (after
+  // that day's transactions), when sorted by date with no filters.
+  const reviewTx = async (id: number) => {
+    try { await markReviewed(accountId, [id]); setPastTxs(prev => prev.map(t => (t.id === id ? { ...t, needsReview: false } : t))); }
+    catch { setRegMessage({ kind: 'error', text: 'Failed to clear the flag.' }); }
+  };
+  const removeCheckpoint = async (c: Checkpoint) => {
+    if (!(await confirmDialog(`Delete the reconciliation for ${formatDate(c.date)}? Transaction statuses stay as they are; transactions flagged because of it won't be flagged any more.`,
+      { title: 'Delete reconciliation', confirmLabel: 'Delete', danger: true }))) return;
+    try { await deleteCheckpoint(accountId, c.id); reload(); } catch { setRegMessage({ kind: 'error', text: 'Failed to delete the reconciliation.' }); }
+  };
+  const checkpointRow = (c: Checkpoint) => (
+    <tr key={`cp${c.id}`} className={`${styles.checkpointRow} ${c.matches ? styles.checkpointOk : styles.checkpointOff}`}>
+      <td className={styles.selectCol}></td>
+      <td><DateCell d={c.date} /></td>
+      <td>
+        <strong>{c.matches ? '✓ Reconciled' : '⚠ Reconciliation off'}</strong>
+        <span className={styles.mobileSub}>Statement {formatCurrency(c.statementBalance)}{!c.matches && ` · off by ${formatCurrency(Math.abs(c.difference))}`}</span>
+      </td>
+      <td className={styles.colCategory}>
+        Statement {formatCurrency(c.statementBalance)}
+        {!c.matches && <> · off by {formatCurrency(Math.abs(c.difference))}</>}
+      </td>
+      <td className={styles.colMemo}>{c.notes ?? ''}</td>
+      <td></td>
+      <td className={`${styles.right} ${styles.colBalance}`} title="Money Tracker's balance on the statement date">{formatCurrency(c.appBalance)}</td>
+      <td className={styles.statusCell}></td>
+      <td><button className={styles.checkpointDelete} onClick={() => void removeCheckpoint(c)} aria-label={`Delete the reconciliation for ${c.date}`} title="Delete this reconciliation">✕</button></td>
+    </tr>
+  );
+  const withCheckpoints = (txs: Transaction[]) => {
+    const cps = isDateSort && !filtersActive ? [...(checkpointData?.checkpoints ?? [])] : [];
+    if (cps.length === 0) return txs.map(renderTxRow);
+    const eff = (t: Transaction) => t.postDate ?? t.date;
+    const out: React.ReactNode[] = [];
+    if (isChronologicalAsc) {
+      cps.sort((a, b) => a.date.localeCompare(b.date));
+      for (const t of txs) {
+        while (cps.length && cps[0].date < eff(t)) out.push(checkpointRow(cps.shift()!));
+        out.push(renderTxRow(t));
+      }
+      cps.forEach(c => out.push(checkpointRow(c)));
+    } else {
+      cps.sort((a, b) => b.date.localeCompare(a.date));
+      for (const t of txs) {
+        while (cps.length && cps[0].date >= eff(t)) out.push(checkpointRow(cps.shift()!));
+        out.push(renderTxRow(t));
+      }
+      if (!hasMorePast) cps.forEach(c => out.push(checkpointRow(c)));   // older than everything loaded
+    }
+    return out;
+  };
+
   const pastRows = restTxs.length === 0 && !initialLoading
     ? (futureRealTxs.length === 0 && (
         <tr><td colSpan={9} className={styles.emptyMsg}>No transactions found.</td></tr>
       ))
-    : restTxs.map(renderTxRow);
+    : withCheckpoints(restTxs);
 
   // ── Merged future items ──
   // Real future-dated transactions (manual/post-dated entries) and scheduled
@@ -1559,6 +1632,9 @@ export default function AccountRegister() {
           <button className={styles.btnSecondary} onClick={() => setShowScanner(true)}>
             📷 Scan Receipt
           </button>
+          <button className={styles.btnSecondary} onClick={() => setShowReconcile(true)} title="Check the balance against a bank statement">
+            ✓ Reconcile
+          </button>
           <label className={styles.jumpToDate} title="Jump to a date in the register">
             <span className={styles.jumpToDateLabel}>Jump to</span>
             <input
@@ -1628,6 +1704,21 @@ export default function AccountRegister() {
         </div>
       </div>
 
+      {regMessage && (
+        <p className={regMessage.kind === 'ok' ? styles.regNotice : styles.regError} role="status">
+          {regMessage.text} <button className={styles.regDismiss} onClick={() => setRegMessage(null)} aria-label="Dismiss">✕</button>
+        </p>
+      )}
+      {(checkpointData?.flaggedCount ?? 0) > 0 && (
+        <p className={styles.reviewBanner} role="status">
+          ⚠ <strong>{checkpointData!.flaggedCount} transaction{checkpointData!.flaggedCount === 1 ? ' was' : 's were'} added after you reconciled this account</strong>,
+          dated on or before the reconciliation. Check {checkpointData!.flaggedCount === 1 ? "it isn't" : "they aren't"} a duplicate or a mistake — {checkpointData!.flaggedCount === 1 ? "it's" : "they're"} marked ⚠ below.
+          {' '}<button className={styles.reviewOk} onClick={async () => {
+            if (!(await confirmDialog(`Mark all ${checkpointData!.flaggedCount} flagged transactions as checked?`, { confirmLabel: 'Mark as checked' }))) return;
+            try { await markReviewed(accountId); reload(); } catch { setRegMessage({ kind: 'error', text: 'Failed to clear the flags.' }); }
+          }}>Mark all as looked at</button>
+        </p>
+      )}
       {account?.type === 'Investment' && (
         <p style={{ margin: '0 0 10px', fontSize: 13.5 }}>
           <Link to={`/investments?account=${account.id}`}>Holdings, gains and price trends for this account →</Link>
@@ -1704,6 +1795,10 @@ export default function AccountRegister() {
         </div>
       )}
 
+      {showReconcile && account && (
+        <ReconcileDialog accountId={account.id} accountName={account.name} onClose={() => setShowReconcile(false)}
+          onSaved={msg => { setShowReconcile(false); setRegMessage({ kind: 'ok', text: msg }); setCheckpointsVersion(v => v + 1); reload(); }} />
+      )}
       {showScanner && (
         <ReceiptScanner
           onConfirm={handleReceiptConfirm}

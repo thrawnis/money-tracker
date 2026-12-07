@@ -17,6 +17,13 @@ export const WHATS_NEW_DAYS = 14;
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    date: '2026-12-07',
+    items: [
+      'Reconcile an account against your bank statement, like balancing a checkbook: press ✓ Reconcile in the register, enter the statement\'s date and closing balance, and Money Tracker shows whether it agrees. When it does, you can choose to mark everything up to that date as Reconciled. The reconciliation shows in the register at its date and keeps checking itself, so it turns red if the balance stops matching.',
+      'Any transaction added after you reconcile but dated on or before the reconciliation is flagged ⚠ so you can check it isn\'t a duplicate or a mistake. Press "Looks right" once you\'ve checked it.',
+    ],
+  },
+  {
     date: '2026-12-05',
     items: [
       'Each stock or ETF\'s page now has 1D and 5D price charts built from its hourly prices, so you can see how it moved during the day and over the last week. The last 7 days of hourly prices are kept (the server owner can change how many).',

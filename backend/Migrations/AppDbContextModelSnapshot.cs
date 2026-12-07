@@ -206,6 +206,45 @@ namespace MoneyTracker.Migrations
                     b.ToTable("Accounts");
                 });
 
+            modelBuilder.Entity("MoneyTracker.Models.AccountCheckpoint", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AccountId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("date");
+
+                    b.Property<bool>("MarkedReconciled")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("NotesEncrypted")
+                        .HasColumnType("text");
+
+                    b.Property<decimal>("StatementBalance")
+                        .HasColumnType("numeric");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AccountId");
+
+                    b.HasIndex("UserId", "AccountId", "Date");
+
+                    b.ToTable("AccountCheckpoints");
+                });
+
             modelBuilder.Entity("MoneyTracker.Models.AccountValueSnapshot", b =>
                 {
                     b.Property<int>("Id")
@@ -1815,6 +1854,9 @@ namespace MoneyTracker.Migrations
                     b.Property<string>("CheckNumberEncrypted")
                         .HasColumnType("text");
 
+                    b.Property<bool>("CheckpointReviewed")
+                        .HasColumnType("boolean");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -2029,6 +2071,17 @@ namespace MoneyTracker.Migrations
                     b.Navigation("Institution");
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("MoneyTracker.Models.AccountCheckpoint", b =>
+                {
+                    b.HasOne("MoneyTracker.Models.Account", "Account")
+                        .WithMany()
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Account");
                 });
 
             modelBuilder.Entity("MoneyTracker.Models.AccountValueSnapshot", b =>

@@ -261,6 +261,7 @@ public class UserBackupRestore(AppDbContext db, IEncryptionService encryption, L
         await db.AccountValueSnapshots.Where(v => restoredAcctIds.Contains(v.AccountId)).ExecuteDeleteAsync();
         await db.InvestmentTrades.Where(t => restoredAcctIds.Contains(t.AccountId)).ExecuteDeleteAsync();   // lot picks go with them
         await db.HoldingSnapshots.Where(h => restoredAcctIds.Contains(h.AccountId)).ExecuteDeleteAsync();
+        await db.AccountCheckpoints.Where(c => restoredAcctIds.Contains(c.AccountId)).ExecuteDeleteAsync();
         await db.LoanDetails.Where(l => restoredAcctIds.Contains(l.AccountId)).ExecuteDeleteAsync();
 
         // In with the backup's.
@@ -295,6 +296,12 @@ public class UserBackupRestore(AppDbContext db, IEncryptionService encryption, L
                 foreach (var p in t.LotPicks)
                     if (tradeRows.TryGetValue(p.LotTradeId, out var lot))
                         tradeRows[t.Id].LotPicks.Add(new InvestmentLotPick { LotTrade = lot, Shares = p.Shares });
+            foreach (var c in (snap.Checkpoints ?? []).Where(c => c.AccountId == b.Id))
+                db.AccountCheckpoints.Add(new AccountCheckpoint
+                {
+                    UserId = user.Id, AccountId = a.Id, Date = c.Date, StatementBalance = c.StatementBalance,
+                    MarkedReconciled = c.MarkedReconciled, NotesEncrypted = E(c.Notes), CreatedAt = c.CreatedAt,
+                });
             foreach (var h in (snap.Holdings ?? []).Where(h => h.AccountId == b.Id))
                 db.HoldingSnapshots.Add(new HoldingSnapshot
                 {
@@ -393,7 +400,7 @@ public class UserBackupRestore(AppDbContext db, IEncryptionService encryption, L
             MemoEncrypted = E(t.Memo), Amount = t.Amount, Status = t.Status, IsVoided = t.IsVoided,
             TransferAccountId = t.TransferAccountId is int ta ? await CurrentAccountAsync(ta) : null,
             ScheduledTransactionId = t.ScheduledTransactionId,   // mapped in FixBillLinksAsync
-            CreatedAt = t.CreatedAt, UpdatedAt = t.UpdatedAt,
+            CreatedAt = t.CreatedAt, UpdatedAt = t.UpdatedAt, CheckpointReviewed = t.CheckpointReviewed,
         };
         if (t.Imported is BImported im)
         {

@@ -37,6 +37,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<IouPaidNotice> IouPaidNotices => Set<IouPaidNotice>();
     public DbSet<HoldingSnapshot> HoldingSnapshots => Set<HoldingSnapshot>();
     public DbSet<InvestmentTrade> InvestmentTrades => Set<InvestmentTrade>();
+    public DbSet<AccountCheckpoint> AccountCheckpoints => Set<AccountCheckpoint>();
     public DbSet<InvestmentLotPick> InvestmentLotPicks => Set<InvestmentLotPick>();
     public DbSet<Security> Securities => Set<Security>();
     public DbSet<SecurityPrice> SecurityPrices => Set<SecurityPrice>();
@@ -275,6 +276,11 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             e.HasIndex(v => v.UserId);
         });
 
+        modelBuilder.Entity<AccountCheckpoint>(e =>
+        {
+            e.HasOne(c => c.Account).WithMany().HasForeignKey(c => c.AccountId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(c => new { c.UserId, c.AccountId, c.Date });
+        });
         modelBuilder.Entity<InvestmentTrade>(e =>
         {
             e.HasOne(t => t.Account).WithMany().HasForeignKey(t => t.AccountId).OnDelete(DeleteBehavior.Cascade);
