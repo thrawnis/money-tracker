@@ -17,6 +17,16 @@ export const WHATS_NEW_DAYS = 14;
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    date: '2026-12-09',
+    items: [
+      'You can now add Money Tracker to your iPhone or iPad Home Screen and open it like an app, full screen without the Safari toolbar. In Safari, tap Share, then "Add to Home Screen". Safari shows a small reminder about this until you close it.',
+      'If the server can\'t be reached (no signal, or it\'s restarting), you now see "Can\'t reach the server" with a Try again button instead of a blank or sign-in page. Your financial information is never stored on the phone for offline use. It always comes fresh from the server.',
+      'When a new version of Money Tracker is ready, an "Update available" message offers a Reload button. It never reloads on its own, and it waits if you have unsaved changes.',
+      'When you switch away from the app, its screen is covered so your balances are less likely to show in the app switcher. iPhone can sometimes take its snapshot first, so this isn\'t guaranteed.',
+      'In the Home Screen app, downloads (exports, backups, CSV files) open the share sheet so you can choose Save to Files. Links to other websites open in Safari. On a touch screen, tapping the 👥 IOU marker in a register shows its details first, and tapping again opens IOUs. The receipt scanner lets you take a photo or pick one from your library.',
+    ],
+  },
+  {
     date: '2026-12-07',
     items: [
       'Reconcile an account against your bank statement, like balancing a checkbook: press ✓ Reconcile in the register, enter the statement\'s date and closing balance, and Money Tracker shows whether it agrees. When it does, you can choose to mark everything up to that date as Reconciled. The reconciliation shows in the register at its date and keeps checking itself, so it turns red if the balance stops matching.',

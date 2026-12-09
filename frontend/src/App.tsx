@@ -1,4 +1,6 @@
 import DialogHost from './components/DialogHost';
+import PwaHost from './components/PwaHost';
+import ServerUnreachable from './components/ServerUnreachable';
 import { createBrowserRouter, createRoutesFromElements, RouterProvider, Route, Navigate, useLocation } from 'react-router-dom';
 import { rememberReturnTo } from './utils/finishSignIn';
 import { AuthProvider } from './contexts/AuthContext';
@@ -33,9 +35,10 @@ import VerifyEmail from './pages/auth/VerifyEmail';
 
 // Combined auth guard + layout — useAuth is available because AuthProvider wraps RouterProvider
 function AppShell() {
-  const { user, loading, logout } = useAuth();
+  const { user, loading, unreachable, retry, logout } = useAuth();
   const location = useLocation();
   if (loading) return <div style={{ padding: 40, textAlign: 'center' }}>Loading…</div>;
+  if (!user && unreachable) return <ServerUnreachable onRetry={retry} />;
   if (!user) {
     // Come back here after signing in (e.g. a "Review" link from an email).
     if (location.pathname !== '/') rememberReturnTo(location.pathname + location.search + location.hash);
@@ -94,6 +97,7 @@ export default function App() {
     <AuthProvider>
       <RouterProvider router={router} />
       <DialogHost />
+      <PwaHost />
     </AuthProvider>
   );
 }

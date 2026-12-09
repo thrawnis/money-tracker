@@ -117,7 +117,12 @@ function IouBadgeChip({ badge, onOpen }: { badge?: IouBadge; onOpen: () => void 
         type="button"
         className={styles.iouBadge}
         aria-label={`IOU: ${parts.join('; ')}. Open IOUs`}
-        onClick={e => { e.stopPropagation(); onOpen(); }}
+        onClick={e => {
+          e.stopPropagation();
+          // Touch screens have no hover: the first tap shows the details, a second tap opens IOUs.
+          if (!tip && window.matchMedia?.('(hover: none)').matches) { show(e.currentTarget); return; }
+          onOpen();
+        }}
         onMouseEnter={e => show(e.currentTarget)}
         onMouseLeave={() => setTip(null)}
         onFocus={e => show(e.currentTarget)}
@@ -127,7 +132,7 @@ function IouBadgeChip({ badge, onOpen }: { badge?: IouBadge; onOpen: () => void 
         <div className={styles.iouTip} style={{ left: Math.min(tip.x, window.innerWidth - 320), top: tip.y }} role="tooltip">
           <div className={styles.iouTipTitle}>IOU</div>
           {parts.map(p => <div key={p}>{p}</div>)}
-          <div className={styles.iouTipHint}>Click to open IOUs</div>
+          <div className={styles.iouTipHint}>{window.matchMedia?.('(hover: none)').matches ? 'Tap again to open IOUs' : 'Click to open IOUs'}</div>
         </div>
       )}
     </>

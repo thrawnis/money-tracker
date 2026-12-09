@@ -94,7 +94,7 @@ export default function ReceiptScanner({ onConfirm, onCancel }: Props) {
               ref={fileRef}
               type="file"
               accept="image/*"
-              capture="environment"
+              /* No "capture": iPhone then offers Take Photo, Photo Library or Choose File. */
               className={styles.fileInput}
               onChange={handleInputChange}
             />

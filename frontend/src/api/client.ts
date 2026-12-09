@@ -1,5 +1,6 @@
 import axios, { type AxiosError, type InternalAxiosRequestConfig } from 'axios';
 import { openEmailVerification, verificationRequired } from '../utils/finishSignIn';
+import { isUnreachableError, setServerUnreachable } from '../pwa/connectivity';
 
 let _accessToken: string | null = null;
 export const setAccessToken = (t: string | null) => { _accessToken = t; };
@@ -31,7 +32,11 @@ export function refreshAccessToken(): Promise<string> {
   return refreshPromise;
 }
 
-api.interceptors.response.use(undefined, async (error: AxiosError) => {
+api.interceptors.response.use(res => { setServerUnreachable(false); return res; }, async (error: AxiosError) => {
+  // No answer from the server: show the "Can't reach the server" banner.
+  if (isUnreachableError(error)) setServerUnreachable(true);
+  else if (error.response) setServerUnreachable(false);
+
   const original = error.config as (InternalAxiosRequestConfig & { _retried?: boolean }) | undefined;
 
   const isAuthCall = original?.url?.includes('/auth/') ?? false;

@@ -5,6 +5,7 @@ import { AuthContext } from './auth-context';
 import { markSignedOut } from '../utils/finishSignIn';
 import { openEmailVerification, verificationRequired } from '../utils/finishSignIn';
 import type { AuthUser } from '../types/auth';
+import { isUnreachableError } from '../pwa/connectivity';
 
 
 function parseJwt(token: string): { sub: string; email: string; role: string; tz?: string } | null {
@@ -21,6 +22,9 @@ const VISIBILITY_REFRESH_THROTTLE_MS = 60_000;
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(true);
+  // The very first session check couldn't reach the server (offline, or the
+  // API is restarting): show "Can't reach the server" rather than sign-in.
+  const [unreachable, setUnreachable] = useState(false);
   const lastRefreshAtRef = useRef(0);
 
   // Single place a session is established. id/email/role all come from the
@@ -44,7 +48,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       const data = await authApi.refreshTokens();
       applyToken(data.accessToken);
+      setUnreachable(false);
     } catch (err: unknown) {
+      if (isUnreachableError(err)) { setUnreachable(true); return; }
+      setUnreachable(false);
       // Only clear the session on an explicit 401 (invalid/expired token).
       // Network errors or 5xx during a deployment restart should not log the
       // user out — the cookie is still valid and will work once the API recovers.
@@ -87,6 +94,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => document.removeEventListener('visibilitychange', handleVisibility);
   }, [refreshToken]);
 
+  const retry = useCallback(async () => {
+    lastRefreshAtRef.current = Date.now();
+    await refreshToken();
+  }, [refreshToken]);
+
   const logout = useCallback(async () => {
     try { await authApi.logout(); } catch { /* ignore */ }
     markSignedOut();
@@ -95,7 +107,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   return (
-    <AuthContext.Provider value={{ user, loading, logout, signIn: applyToken }}>
+    <AuthContext.Provider value={{ user, loading, unreachable, retry, logout, signIn: applyToken }}>
       {children}
     </AuthContext.Provider>
   );

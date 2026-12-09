@@ -7,6 +7,10 @@ import type { AuthUser } from '../types/auth';
 export interface AuthContextValue {
   user: AuthUser | null;
   loading: boolean;
+  /** The first session check couldn't reach the server. */
+  unreachable: boolean;
+  /** Tries the session check again (the "Try again" button). */
+  retry: () => Promise<void>;
   logout: () => Promise<void>;
   /** Establishes the session from a freshly issued access token. */
   signIn: (token: string) => void;

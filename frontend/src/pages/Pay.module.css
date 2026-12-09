@@ -1,5 +1,5 @@
 .page {
-  min-height: 100vh; box-sizing: border-box; padding: 24px 16px 40px;
+  min-height: 100vh; min-height: 100dvh; box-sizing: border-box; padding: 24px 16px 40px;
   background: var(--ms-bg, var(--c-f0f4f8)); display: flex; justify-content: center; align-items: flex-start;
 }
 .card {

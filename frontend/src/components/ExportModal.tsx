@@ -2,6 +2,7 @@ import { useState } from 'react';
 import api from '../api/client';
 import { ReauthForm } from './ReauthModal';
 import styles from './ExportModal.module.css';
+import { saveFile } from '../utils/download';
 
 interface Props {
   onClose: () => void;
@@ -73,13 +74,7 @@ export default function ExportModal({ onClose }: Props) {
         headers: { 'X-Export-Token': exportToken },
         responseType: 'blob',
       });
-      const ext = format;
-      const url = URL.createObjectURL(res.data as Blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `export.${ext}`;
-      a.click();
-      URL.revokeObjectURL(url);
+      await saveFile(res.data as Blob, `export.${format}`);
       onClose();
     } catch {
       setDownloadError('Export failed. Your export token may have expired.');

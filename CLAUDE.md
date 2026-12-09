@@ -95,6 +95,9 @@ All names (accounts, payees, categories, institutions) must be **case-insensitiv
 ### AI Assistant
 The AI server is configured only in `.env` (`AI_PROVIDER`/`AI_BASE_URL`/`AI_API_KEY`/`AI_MODEL`; receipt scanning uses them too unless `RECEIPT_*` are set) — resolved in `GeneralAi`. `AiAssistant` sends questions to its OpenAI-compatible `/chat/completions` API with read-only tools from `AiTools`. Lookup tools must stay read-only, filter by the user, respect the user's `AiShare*` flags, and never include account numbers or notes. Changes go only through `AiProposals`: a `propose_*` tool records a proposal (no writes); the user applies it from the Ask page, and `ApplyAsync` re-validates everything then.
 
+### Home-screen App (PWA)
+`src/pwa/` holds the service worker (`sw.ts`, built into `/sw.js` by the plugin in `vite.config.ts`, production only), its pure rules (`swRules.ts`, tested in `__tests__/pwa.test.ts`), registration/update (`register.ts`), offline detection (`connectivity.ts`) and the install hint. `PwaHost` shows the update prompt, the offline banner, the privacy cover and the hint; `ServerUnreachable` is the signed-out offline screen. **The service worker must never cache `/api/`, user data or uploads**; only the build's static files are precached. Never reload automatically (`hasUnsavedChanges()` guards Reload). Save generated files with `utils/download.ts` `saveFile`, not a hand-rolled `a.download`. Use `env(safe-area-inset-*)` for anything fixed to a screen edge.
+
 ### Public IOU Payment Pages
 `/pay/:token` (frontend `Pay.tsx`, API `PayController`, `[AllowAnonymous]`) is the only signed-out data view. The token is the key: store only its SHA-256 hash (`IouShareLink`), honour expiry/revocation, and return only date, payee and remaining amount per open IOU plus the user's payment options (`IouPaymentPages`). Never add memos, notes, account details or other people's data to it.
 

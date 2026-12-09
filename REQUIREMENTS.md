@@ -280,6 +280,32 @@ Money other people owe the user, and money the user owes them.
 - The **What's New page** (`/whats-new`, linked from the banner and the sidebar footer) keeps the whole history back to the start: the last 14 days first, then older changes grouped by month. Nothing is removed as it ages.
 - Entries live in `frontend/src/whatsNew.ts`; every user-noticeable change adds one.
 
+## Home-screen app (iPhone/iPad)
+
+- Installable from Safari (Share → Add to Home Screen) as a full-screen web app: complete `manifest.webmanifest` (192/512 icons plus maskable versions), a 180px opaque `apple-touch-icon`, `viewport-fit=cover`, a black-translucent status bar over the navy header, and navy theme colours for both light and dark mode. Icons are generated from `public/favicon.svg` by `frontend/scripts/gen-icons.mjs` (`node scripts/gen-icons.mjs`); don't hand-edit the PNGs.
+- Layout respects the notch, status bar and home indicator (`env(safe-area-inset-*)`) in portrait and landscape: the top bar, menu and back buttons, sidebar, content, dialogs, side panels and toasts. Full-height screens use `100dvh` (with a `100vh` fallback). Text inputs are 16px on phones, so iOS doesn't zoom in, and pinch-zoom is never disabled. Hover-only details also work by tap.
+- **Service worker (`/sw.js`, offline shell only):**
+  - Built by the Vite plugin in `vite.config.ts` from `src/pwa/sw.ts`. The rules live in `src/pwa/swRules.ts` and are unit-tested.
+  - Precaches only the build's static files (JS, CSS, `index.html`, icons, manifest).
+  - **Never caches** API responses, user data, uploads, photos or anything behind sign-in. `/api/*`, non-GET requests and other sites pass straight to the network.
+  - Page loads go to the network first. Offline, it falls back to the cached shell, which shows "Can't reach the server" with Try again.
+  - Registered only in production builds, never in dev or tests.
+- **Updates:**
+  - A new version waits. It takes over when the app is next launched fresh, or when the user taps Reload on the "Update available" prompt.
+  - It never reloads on its own. Reload refuses while a form has unsaved changes.
+  - Old caches are deleted when the new version takes over.
+- **Server:**
+  - Must be served over HTTPS; service workers and passkeys need it.
+  - nginx serves `sw.js`, `index.html`, app routes and the manifest with `no-cache`, and hashed `/assets/*` as immutable.
+  - Redeploy the frontend image after changing nginx.conf.
+- **Standalone behaviour:**
+  - Links to other sites open in Safari.
+  - Downloads use the share sheet (Save to Files), with a normal download as the fallback (`utils/download.ts`).
+  - The receipt scanner offers camera or photo library.
+  - The screen is covered by a plain panel while the app is hidden (visibilitychange/pagehide). iOS may still capture its app-switcher snapshot first.
+- Safari on iPhone/iPad (not other browsers, not once installed, not on the public `/pay` page) shows a dismissible "Add to Home Screen" hint. The dismissal is one localStorage flag (`mt.installHintDismissed`) and no user data.
+- No push notifications (yet).
+
 ## Data Integrity & Security
 
 - All sensitive text fields encrypted at rest with AES-256-GCM per-user DEK

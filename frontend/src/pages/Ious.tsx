@@ -14,6 +14,7 @@ import {
 import styles from './Ious.module.css';
 import IouPersonDialog from '../components/IouPersonDialog';
 import { confirmDialog, promptDialog } from '../utils/dialogs';
+import { saveFile } from '../utils/download';
 
 type ApiError = { response?: { data?: { message?: string } } };
 
@@ -259,12 +260,7 @@ export default function Ious() {
   const downloadCsv = async () => {
     try {
       const blob = await exportIous(person?.id);
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = person ? `ious-${person.name}.csv` : 'ious.csv';
-      a.click();
-      URL.revokeObjectURL(url);
+      await saveFile(blob, person ? `ious-${person.name}.csv` : 'ious.csv');
     } catch { setError('Failed to export.'); }
   };
 

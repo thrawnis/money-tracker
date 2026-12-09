@@ -34,6 +34,7 @@ import DailyBackups from '../components/DailyBackups';
 import ReauthModal from '../components/ReauthModal';
 import styles from './Settings.module.css';
 import { confirmDialog, promptDialog } from '../utils/dialogs';
+import { saveFile } from '../utils/download';
 
 type Tab = 'preferences' | 'security' | 'ai' | 'restore' | 'export' | 'import' | 'backups' | 'audit';
 const TABS: Tab[] = ['preferences', 'security', 'ai', 'restore', 'export', 'import', 'backups', 'audit'];
@@ -803,12 +804,7 @@ function ImportTab() {
     setError('');
     try {
       const blob = await getTemplate(format);
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `template.${format}`;
-      a.click();
-      URL.revokeObjectURL(url);
+      await saveFile(blob, `template.${format}`);
     } catch {
       setError('Failed to download template.');
     }
@@ -1044,12 +1040,7 @@ function BackupsTab() {
     setError('');
     try {
       const blob = await downloadAccountBackup(fileName, exportToken);
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = fileName;
-      a.click();
-      URL.revokeObjectURL(url);
+      await saveFile(blob, fileName);
     } catch {
       setError('Failed to download backup. Your identity check may have expired — try again.');
     } finally {

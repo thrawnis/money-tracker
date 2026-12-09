@@ -8,6 +8,7 @@ import { confirmDialog } from '../utils/dialogs';
 import ReauthModal from './ReauthModal';
 import styles from '../pages/Settings.module.css';
 import modal from './ExportModal.module.css';
+import { saveFile } from '../utils/download';
 
 type ApiError = { response?: { data?: { message?: string } | Blob } };
 const msg = async (err: unknown, fallback: string) => {
@@ -315,10 +316,7 @@ function DownloadModal({ backup, onClose }: { backup: BackupInfo; onClose: () =>
     setReauth(false); setWorking(true);
     try {
       const blob = await downloadBackup(backup.fileName, none ? null : pw, token);
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url; a.download = backup.fileName.replace(/^mt-/, 'money-tracker-'); a.click();
-      URL.revokeObjectURL(url);
+      await saveFile(blob, backup.fileName.replace(/^mt-/, 'money-tracker-'));
       onClose();
     } catch (err) { setError(await msg(err, 'The download failed.')); }
     finally { setWorking(false); }

@@ -21,6 +21,7 @@ import { getCategories } from '../api/categories';
 import { getPayees } from '../api/payees';
 import type { Account, Category, Payee } from '../types';
 import styles from './Reports.module.css';
+import { saveFile } from '../utils/download';
 
 function formatCurrency(n: number) {
   return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(n);
@@ -55,10 +56,7 @@ function presetRange(preset: string) {
 function exportCsv(headers: string[], rows: (string | number)[][], filename: string) {
   const lines = [headers, ...rows].map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(','));
   const blob = new Blob([lines.join('\n')], { type: 'text/csv' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url; a.download = filename; a.click();
-  URL.revokeObjectURL(url);
+  void saveFile(blob, filename);
 }
 
 type ReportType = 'monthly' | 'category';
