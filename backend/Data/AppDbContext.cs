@@ -18,6 +18,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<ExportToken> ExportTokens => Set<ExportToken>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
     public DbSet<UserPasskeyCredential> PasskeyCredentials => Set<UserPasskeyCredential>();
+    public DbSet<UserExternalLogin> ExternalLogins => Set<UserExternalLogin>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<DismissedDuplicateGroup> DismissedDuplicateGroups => Set<DismissedDuplicateGroup>();
     public DbSet<DismissedNameGroup> DismissedNameGroups => Set<DismissedNameGroup>();
@@ -337,6 +338,14 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
         modelBuilder.Entity<UserPasskeyCredential>(e =>
         {
             e.HasOne(c => c.User).WithMany(u => u.PasskeyCredentials).HasForeignKey(c => c.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<UserExternalLogin>(e =>
+        {
+            e.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+            // One identity can belong to only one account.
+            e.HasIndex(x => new { x.Issuer, x.Subject }).IsUnique();
+            e.HasIndex(x => x.UserId);
         });
     }
 }

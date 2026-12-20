@@ -52,3 +52,6 @@ public record UserSummary(
     bool MfaEnrolled,
     DateTime CreatedAt
 );
+
+public record OidcSigninBeginRequest(bool RememberMe);
+public record OidcCompleteRequest(string Ticket);

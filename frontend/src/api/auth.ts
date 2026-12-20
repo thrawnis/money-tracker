@@ -81,3 +81,19 @@ export const verifyEmailCode = (code: string) =>
   api.post<TokenResponse>('/auth/email/verify', { code }).then(r => r.data);
 export const resendEmailCode = () =>
   api.post<{ email: string }>('/auth/email/resend').then(r => r.data);
+
+// ── Single sign-on (OpenID Connect, e.g. Authelia) ──
+export interface SsoConfig { enabled: boolean; displayName: string }
+export interface SsoLink { id: number; displayName: string | null; createdAt: string; lastUsedAt: string | null }
+export const getSsoConfig = () => api.get<SsoConfig>('/auth/oidc/config').then(r => r.data);
+/** Returns the provider address to open; the browser then leaves the app. */
+export const ssoSigninBegin = (rememberMe: boolean) =>
+  api.post<{ url: string }>('/auth/oidc/signin/begin', { rememberMe }).then(r => r.data);
+export const ssoComplete = (ticket: string) =>
+  api.post<LoginStepOneResponse>('/auth/oidc/complete', { ticket }).then(r => r.data);
+export const getSsoLinks = () =>
+  api.get<SsoConfig & { links: SsoLink[] }>('/auth/oidc/links').then(r => r.data);
+export const ssoLinkBegin = (exportToken: string) =>
+  api.post<{ url: string }>('/auth/oidc/link/begin', { exportToken }).then(r => r.data);
+export const ssoUnlink = (id: number, exportToken: string) =>
+  api.post(`/auth/oidc/links/${id}/remove`, { exportToken });

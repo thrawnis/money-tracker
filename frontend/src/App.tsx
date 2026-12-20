@@ -32,6 +32,7 @@ import MfaChallenge from './pages/auth/MfaChallenge';
 import SetupMfa from './pages/auth/SetupMfa';
 import RequireTimeZone from './pages/auth/RequireTimeZone';
 import VerifyEmail from './pages/auth/VerifyEmail';
+import SsoCallback from './pages/auth/SsoCallback';
 
 // Combined auth guard + layout — useAuth is available because AuthProvider wraps RouterProvider
 function AppShell() {
@@ -59,6 +60,7 @@ const router = createBrowserRouter(
       <Route path="/pay/:token"     element={<Pay />} />
       <Route path="/auth/login"      element={<Login />} />
       <Route path="/auth/verify-email" element={<VerifyEmail />} />
+      <Route path="/auth/sso"        element={<SsoCallback />} />
       <Route path="/auth/register"   element={<Register />} />
       <Route path="/auth/setup-totp" element={<SetupTotp />} />
       <Route path="/auth/mfa"        element={<MfaChallenge />} />

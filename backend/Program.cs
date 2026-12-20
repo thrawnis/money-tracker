@@ -230,6 +230,8 @@ builder.Services.AddScoped<AiAssistant>();
 builder.Services.AddHttpClient(AiAssistant.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(180));
 builder.Services.AddSingleton<EmailSender>();
 builder.Services.AddMemoryCache();
+builder.Services.AddSingleton<MoneyTracker.Auth.Services.OidcService>();
+builder.Services.AddHttpClient(MoneyTracker.Auth.Services.OidcService.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(20));
 builder.Services.AddSingleton<EmailVerificationPolicy>();
 builder.Services.AddScoped<EmailDigestBuilder>();
 builder.Services.AddHostedService<EmailDigestService>();

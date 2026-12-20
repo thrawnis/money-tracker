@@ -17,6 +17,12 @@ export const WHATS_NEW_DAYS = 14;
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    date: '2026-12-20',
+    items: [
+      'You can now sign in with Authelia (single sign-on) if the server owner has set it up. Link your Authelia account once in Settings → Security, then use "Sign in with Authelia" on the sign-in page. If Authelia already checked two factors, you go straight in; otherwise Money Tracker still asks for your passkey or code. Email and password sign-in keeps working too.',
+    ],
+  },
+  {
     date: '2026-12-09',
     items: [
       'You can now add Money Tracker to your iPhone or iPad Home Screen and open it like an app, full screen without the Safari toolbar. In Safari, tap Share, then "Add to Home Screen". Safari shows a small reminder about this until you close it.',

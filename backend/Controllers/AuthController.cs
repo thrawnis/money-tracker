@@ -39,6 +39,7 @@ public class AuthController(
     VoidPayeeMigrationService       voidPayeeMigration,
     DuplicateNameMergeService       duplicateNameMerge,
     EmailVerificationPolicy         verificationPolicy,
+    OidcService                     oidc,
     IConfiguration                  config) : ControllerBase
 {
     private bool IsDemoMode => config["DEMO_MODE"] == "true";
@@ -132,8 +133,14 @@ public class AuthController(
         if (IsDemoMode && user.Email == MoneyTracker.Services.DemoSeeder.DemoEmail)
             return await IssueTokensAsync(user);
 
+        return await SecondFactorStepAsync(user);
+    }
+
+    /// <summary>After a first factor (password, or a one-factor SSO sign-in): the app's own second step.</summary>
+    private async Task<IActionResult> SecondFactorStepAsync(ApplicationUser user)
+    {
         if (!user.MfaEnrolled)
-            return Ok(new { requiresMfaSetup = true });
+            return Ok(new { requiresMfaSetup = true, userId = user.Id });
 
         // MFA challenge: the passkey is the default; the authenticator app is
         // offered as the alternative when it's set up too.
@@ -144,6 +151,161 @@ public class AuthController(
             userId = user.Id,
             methods = new { passkey = hasPasskey, totp = user.TotpEnrolled },
         });
+    }
+
+    // ── Single sign-on (OpenID Connect, e.g. Authelia) ─────────────────────
+    // Only identities linked from Settings → Security can sign in; nothing is
+    // matched by email and no accounts are created. The provider's own
+    // two-factor sign-in replaces the app's second step only when its id
+    // token says two factors were used (amr); otherwise the app still asks.
+
+    [HttpGet("oidc/config")]
+    public IActionResult OidcConfig() => Ok(new { enabled = oidc.Enabled, displayName = oidc.DisplayName });
+
+    private void SetOidcBindingCookie(string value) =>
+        // Lax, not Strict: it has to come back on the redirect from the provider.
+        Response.Cookies.Append(OidcService.BindingCookie, value, new CookieOptions
+        {
+            HttpOnly = true, Secure = Request.IsHttps, SameSite = SameSiteMode.Lax,
+            Path = "/api/auth/oidc", MaxAge = TimeSpan.FromMinutes(10),
+        });
+
+    [HttpPost("oidc/signin/begin")]
+    public async Task<IActionResult> OidcSigninBegin([FromBody] OidcSigninBeginRequest request, CancellationToken ct)
+    {
+        if (!oidc.Enabled) return NotFound(new { message = "Single sign-on isn't set up on this server." });
+        try
+        {
+            var (url, binding) = await oidc.BeginAsync(OidcService.FlowMode.SignIn, null, request.RememberMe, ct);
+            SetOidcBindingCookie(binding);
+            return Ok(new { url });
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "OIDC discovery failed");
+            return StatusCode(502, new { message = $"Couldn't reach {oidc.DisplayName}. Try again, or sign in with your email and password." });
+        }
+    }
+
+    [HttpPost("oidc/link/begin")]
+    [Authorize]
+    public async Task<IActionResult> OidcLinkBegin([FromBody] ReauthRequest request, CancellationToken ct)
+    {
+        if (!oidc.Enabled) return NotFound(new { message = "Single sign-on isn't set up on this server." });
+        var user = await CurrentUserAsync();
+        if (user is null) return Unauthorized();
+        if (!await ConsumeReauthTokenAsync(user.Id, request.ExportToken))
+            return Unauthorized(new { message = "Identity verification required or expired." });
+        try
+        {
+            var (url, binding) = await oidc.BeginAsync(OidcService.FlowMode.Link, user.Id, false, ct);
+            SetOidcBindingCookie(binding);
+            return Ok(new { url });
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "OIDC discovery failed");
+            return StatusCode(502, new { message = $"Couldn't reach {oidc.DisplayName}. Please try again." });
+        }
+    }
+
+    /// <summary>The provider sends the browser back here. Always answers with a redirect into the app.</summary>
+    [HttpGet("oidc/callback")]
+    public async Task<IActionResult> OidcCallback([FromQuery] string? code, [FromQuery] string? state, [FromQuery] string? error, CancellationToken ct)
+    {
+        var app = oidc.AppUrl;
+        var flow = oidc.TakeFlow(state, Request.Cookies[OidcService.BindingCookie]);
+        if (flow is null) return Redirect(app + "/auth/login?sso_error=expired");
+        string back(string err) => flow.Mode == OidcService.FlowMode.Link
+            ? app + "/settings?tab=security&sso_error=" + err
+            : app + "/auth/login?sso_error=" + err;
+
+        if (!string.IsNullOrEmpty(error) || string.IsNullOrEmpty(code))
+            return Redirect(back(error == "access_denied" ? "cancelled" : "failed"));
+
+        OidcService.Identity id;
+        try { id = await oidc.RedeemAsync(code, flow, ct); }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning("OIDC sign-in rejected: {Error}", ex.Message);
+            return Redirect(back("failed"));
+        }
+
+        if (flow.Mode == OidcService.FlowMode.Link)
+        {
+            var existing = await db.ExternalLogins.FirstOrDefaultAsync(x => x.Issuer == id.Issuer && x.Subject == id.Subject, ct);
+            if (existing is not null && existing.UserId != flow.UserId) return Redirect(back("already_linked"));
+            if (existing is null)
+            {
+                db.ExternalLogins.Add(new UserExternalLogin { UserId = flow.UserId!, Issuer = id.Issuer, Subject = id.Subject, DisplayName = id.Username });
+                await db.SaveChangesAsync(ct);
+                await audit.LogAsync("SSO_LINKED", "ExternalLogin", null, new { provider = oidc.DisplayName, username = id.Username, userId = flow.UserId });
+            }
+            Response.Cookies.Delete(OidcService.BindingCookie, new CookieOptions { Path = "/api/auth/oidc" });
+            return Redirect(app + "/settings?tab=security&sso=linked");
+        }
+
+        // Sign-in: hand the app a short one-time ticket (in the URL fragment, so
+        // it never reaches server logs or Referer headers). Redeeming it needs
+        // this browser's binding cookie as well.
+        var ticket = oidc.IssueTicket(new OidcService.Ticket(id.Issuer, id.Subject, id.Username,
+            OidcService.ProvesMfa(id.Amr), flow.RememberMe, OidcService.Hash(Request.Cookies[OidcService.BindingCookie]!), string.Join(' ', id.Amr)));
+        return Redirect(app + "/auth/sso#ticket=" + Uri.EscapeDataString(ticket));
+    }
+
+    [HttpPost("oidc/complete")]
+    public async Task<IActionResult> OidcComplete([FromBody] OidcCompleteRequest request, CancellationToken ct)
+    {
+        var t = oidc.TakeTicket(request.Ticket, Request.Cookies[OidcService.BindingCookie]);
+        Response.Cookies.Delete(OidcService.BindingCookie, new CookieOptions { Path = "/api/auth/oidc" });
+        if (t is null) return Unauthorized(new { message = "The sign-in expired. Please try again." });
+
+        var link = await db.ExternalLogins.FirstOrDefaultAsync(x => x.Issuer == t.Issuer && x.Subject == t.Subject, ct);
+        if (link is null)
+        {
+            await audit.LogAsync("SSO_NOT_LINKED", details: new { provider = oidc.DisplayName, username = t.Username });
+            return Unauthorized(new { code = "sso_not_linked", message =
+                $"This {oidc.DisplayName} account isn't linked to Money Tracker yet. Sign in with your email and password, then link it in Settings → Security." });
+        }
+        var user = await userManager.FindByIdAsync(link.UserId);
+        if (user is null) return Unauthorized(new { message = "The sign-in expired. Please try again." });
+        if (await userManager.IsLockedOutAsync(user))
+            return StatusCode(429, new { message = "Account locked due to too many failed attempts. Try again later." });
+
+        link.LastUsedAt = DateTime.UtcNow;
+        await db.SaveChangesAsync(ct);
+
+        HttpContext.Session.SetString("rememberMe", t.RememberMe ? "1" : "0");
+        HttpContext.Session.SetString("mfaUserId", user.Id);
+        if (t.ProviderMfa) return await IssueTokensAsync(user, "sso");
+        // The provider only checked one factor: the app's own second step follows.
+        return await SecondFactorStepAsync(user);
+    }
+
+    [HttpGet("oidc/links")]
+    [Authorize]
+    public async Task<IActionResult> OidcLinks(CancellationToken ct)
+    {
+        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier)!;
+        var links = await db.ExternalLogins.Where(x => x.UserId == userId).OrderBy(x => x.CreatedAt)
+            .Select(x => new { x.Id, x.DisplayName, x.CreatedAt, x.LastUsedAt }).ToListAsync(ct);
+        return Ok(new { enabled = oidc.Enabled, displayName = oidc.DisplayName, links });
+    }
+
+    [HttpPost("oidc/links/{id:int}/remove")]
+    [Authorize]
+    public async Task<IActionResult> OidcUnlink(int id, [FromBody] ReauthRequest request, CancellationToken ct)
+    {
+        var user = await CurrentUserAsync();
+        if (user is null) return Unauthorized();
+        if (!await ConsumeReauthTokenAsync(user.Id, request.ExportToken))
+            return Unauthorized(new { message = "Identity verification required or expired." });
+        var link = await db.ExternalLogins.FirstOrDefaultAsync(x => x.Id == id && x.UserId == user.Id, ct);
+        if (link is null) return NotFound();
+        db.ExternalLogins.Remove(link);
+        await db.SaveChangesAsync(ct);
+        await audit.LogAsync("SSO_UNLINKED", "ExternalLogin", id, new { provider = oidc.DisplayName, username = link.DisplayName });
+        return NoContent();
     }
 
     // ── TOTP setup ───────────────────────────────────────────────────────────

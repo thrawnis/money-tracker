@@ -1,10 +1,10 @@
 import { useState, useEffect, type FormEvent } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate, Link, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../contexts/auth-context';
 import * as authApi from '../../api/auth';
 import { getDemoInfo } from '../../api/demo';
 import { passkeysSupported, getPasskey, passkeyErrorMessage } from '../../utils/webauthn';
-import { finishSignIn, takeReturnTo } from '../../utils/finishSignIn';
+import { continueSignIn, takeReturnTo } from '../../utils/finishSignIn';
 import styles from './Login.module.css';
 
 export default function Login() {
@@ -19,6 +19,31 @@ export default function Login() {
   const [globalError, setGlobalError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [demoEmail, setDemoEmail] = useState<string | null>(null);
+  const [sso, setSso] = useState<authApi.SsoConfig | null>(null);
+  const [searchParams] = useSearchParams();
+  const ssoError = searchParams.get('sso_error');
+
+  useEffect(() => { authApi.getSsoConfig().then(c => setSso(c.enabled ? c : null)).catch(() => {}); }, []);
+
+  // Coming back from single sign-on without signing in.
+  const ssoMessage = !ssoError ? '' : ({
+    cancelled: 'Single sign-on was cancelled.',
+    expired: 'The single sign-on took too long or was started in another browser. Please try again.',
+  } as Record<string, string>)[ssoError] ?? "Single sign-on didn't work. Please try again, or use your email and password.";
+  const shownError = globalError || ssoMessage;
+
+  const handleSso = async () => {
+    setGlobalError('');
+    setSubmitting(true);
+    try {
+      const { url } = await authApi.ssoSigninBegin(rememberMe);
+      window.location.assign(url);
+    } catch (err: unknown) {
+      const msg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
+      setGlobalError(msg ?? 'Single sign-on is unavailable right now. Please use your email and password.');
+      setSubmitting(false);
+    }
+  };
 
   useEffect(() => {
     getDemoInfo().then(info => {
@@ -53,7 +78,7 @@ export default function Login() {
       const options = await authApi.passkeySigninBegin(rememberMe);
       const assertion = await getPasskey(options);
       const res = await authApi.passkeySigninComplete(assertion);
-      finishSignIn(res, signIn, navigate);
+      continueSignIn(res, signIn, navigate);
     } catch (err: unknown) {
       // Cancelling and "this device has no passkey here" look the same to the page.
       setGlobalError((err as { name?: string })?.name === 'NotAllowedError'
@@ -80,15 +105,8 @@ export default function Login() {
     setSubmitting(true);
     try {
       const res = await authApi.login(email, password, rememberMe);
-      if (res.requiresMfa && res.userId) {
-        sessionStorage.setItem('mfa_login_user_id', res.userId);
-        sessionStorage.setItem('mfa_login_methods', JSON.stringify(res.methods ?? { passkey: false, totp: true }));
-        navigate('/auth/mfa');
-      } else if (res.requiresMfaSetup && res.userId) {
-        sessionStorage.setItem('mfa_setup_user_id', res.userId);
-        navigate('/auth/setup-mfa');
-      } else if (finishSignIn(res, signIn, navigate)) {
-        // signed in, or on to email verification
+      if (continueSignIn(res, signIn, navigate)) {
+        // second step, setup, signed in, or on to email verification
       } else {
         // No MFA step and no token: nothing to sign in with. Say so instead of
         // navigating to a protected route, which just bounced straight back
@@ -107,7 +125,15 @@ export default function Login() {
     <div className={styles.page}>
       <div className={styles.card}>
         <h1 className={styles.title}>Money Tracker — Sign In</h1>
-        {globalError && <div className={styles.globalError}>{globalError}</div>}
+        {shownError && <div className={styles.globalError}>{shownError}</div>}
+        {sso && (
+          <>
+            <button type="button" className={styles.btn} onClick={handleSso} disabled={submitting} style={{ marginBottom: 10 }}>
+              Sign in with {sso.displayName}
+            </button>
+            {!passkeysSupported() && <div className={styles.divider}>or use your email and password</div>}
+          </>
+        )}
         {passkeysSupported() && (
           <>
             <button type="button" className={styles.btn} onClick={handlePasskeySignIn} disabled={submitting}>

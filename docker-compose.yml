@@ -89,6 +89,12 @@ services:
       Auth__RequireEmailVerification: ${REQUIRE_EMAIL_VERIFICATION:-true}
       # Address used for links in emails (defaults to the first FIDO2_ORIGIN)
       App__Url: ${APP_URL:-}
+      # Single sign-on (optional, e.g. Authelia) — see .env.example
+      Oidc__Authority: ${OIDC_AUTHORITY:-}
+      Oidc__ClientId: ${OIDC_CLIENT_ID:-}
+      Oidc__ClientSecret: ${OIDC_CLIENT_SECRET:-}
+      Oidc__DisplayName: ${OIDC_DISPLAY_NAME:-Authelia}
+      Oidc__TokenAuthMethod: ${OIDC_TOKEN_AUTH_METHOD:-client_secret_basic}
       # AI (see .env.example): one AI server for the assistant and receipt scanning…
       # Investment prices (Tiingo end-of-day API; free key at tiingo.com). Blank = values come from bank sync / your trades.
       # Rows the account register loads at a time as you scroll (25–1000).

@@ -32,6 +32,7 @@ import EmailDigestSettings from '../components/EmailDigestSettings';
 import AiSettings from '../components/AiSettings';
 import DailyBackups from '../components/DailyBackups';
 import ReauthModal from '../components/ReauthModal';
+import SsoLinkSection from '../components/SsoLinkSection';
 import styles from './Settings.module.css';
 import { confirmDialog, promptDialog } from '../utils/dialogs';
 import { saveFile } from '../utils/download';
@@ -581,6 +582,8 @@ function SecurityTab() {
           </div>
         )}
       </div>
+
+      <SsoLinkSection />
 
       {pending && (
         <ReauthModal

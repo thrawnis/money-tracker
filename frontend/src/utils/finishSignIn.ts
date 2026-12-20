@@ -21,6 +21,33 @@ export function finishSignIn(
   return true;
 }
 
+/**
+ * After a first sign-in step (password, or single sign-on): on to the
+ * second step, first-time second-factor setup, or straight in. False when the
+ * answer held nothing to continue with.
+ */
+export function continueSignIn(
+  res: {
+    accessToken?: string; requiresEmailVerification?: boolean; email?: string;
+    requiresMfa?: boolean; requiresMfaSetup?: boolean; userId?: string; methods?: { passkey: boolean; totp: boolean };
+  },
+  signIn: (accessToken: string) => void,
+  navigate: NavigateFunction,
+): boolean {
+  if (res.requiresMfa && res.userId) {
+    sessionStorage.setItem('mfa_login_user_id', res.userId);
+    sessionStorage.setItem('mfa_login_methods', JSON.stringify(res.methods ?? { passkey: false, totp: true }));
+    navigate('/auth/mfa');
+    return true;
+  }
+  if (res.requiresMfaSetup && res.userId) {
+    sessionStorage.setItem('mfa_setup_user_id', res.userId);
+    navigate('/auth/setup-mfa');
+    return true;
+  }
+  return finishSignIn(res, signIn, navigate);
+}
+
 // Where a signed-out visitor was headed (e.g. a link from an email), kept for
 // this tab across the whole sign-in — password, second factor, email code.
 const RETURN_KEY = 'after_sign_in';
