@@ -36,3 +36,9 @@ export function formatDateTime(iso: string, timeZoneId?: string): string {
     });
   }
 }
+
+/** Today's date (YYYY-MM-DD) in the user's time zone, which is what the server counts as today. */
+export function todayIn(timeZoneId?: string): string {
+  try { return new Date().toLocaleDateString('en-CA', timeZoneId ? { timeZone: timeZoneId } : undefined); }
+  catch { return new Date().toLocaleDateString('en-CA'); }
+}

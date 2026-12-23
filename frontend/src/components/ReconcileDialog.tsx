@@ -3,10 +3,11 @@ import { createCheckpoint, previewCheckpoint } from '../api/checkpoints';
 import { useUnsavedChanges } from '../hooks/useUnsavedChanges';
 import { confirmDialog } from '../utils/dialogs';
 import styles from './AccountEditModal.module.css';
+import { todayIn } from '../utils/timezone';
+import { useAuth } from '../contexts/auth-context';
 
 type ApiError = { response?: { data?: { message?: string } } };
 const money = (n: number) => n.toLocaleString('en-US', { style: 'currency', currency: 'USD' });
-const today = () => new Date().toLocaleDateString('en-CA');
 
 /**
  * Reconcile an account against a statement, like balancing a checkbook: the
@@ -20,7 +21,10 @@ export default function ReconcileDialog({ accountId, accountName, onSaved, onClo
   onSaved: (message: string) => void;
   onClose: () => void;
 }) {
-  const [date, setDate] = useState(today());
+  // "Today" is the account holder's today (their time zone), as the server checks it.
+  const { user } = useAuth();
+  const today = () => todayIn(user?.timeZoneId);
+  const [date, setDate] = useState(today);
   const [balance, setBalance] = useState('');
   const [notes, setNotes] = useState('');
   const [mark, setMark] = useState<'yes' | 'no' | null>(null);

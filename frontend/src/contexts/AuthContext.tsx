@@ -8,10 +8,14 @@ import type { AuthUser } from '../types/auth';
 import { isUnreachableError } from '../pwa/connectivity';
 
 
+// .NET writes the role claim under its long schema name; short "role" is accepted too.
+const ROLE_CLAIM = 'http://schemas.microsoft.com/ws/2008/06/identity/claims/role';
+
 function parseJwt(token: string): { sub: string; email: string; role: string; tz?: string } | null {
   try {
     const payload = token.split('.')[1];
-    return JSON.parse(atob(payload.replace(/-/g, '+').replace(/_/g, '/')));
+    const claims = JSON.parse(atob(payload.replace(/-/g, '+').replace(/_/g, '/')));
+    return { ...claims, role: claims.role ?? claims[ROLE_CLAIM] };
   } catch {
     return null;
   }

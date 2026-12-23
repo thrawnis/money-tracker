@@ -376,3 +376,8 @@
 }
 
 .btnLinkish { border: none; background: none; padding: 0; color: var(--c-1a5c99); cursor: pointer; font: inherit; text-align: left; text-decoration: underline; }
+
+/* Self-contained reports with several sections scroll as a whole; their tables
+   keep their natural height instead of sharing (and collapsing in) the space. */
+.scrollBody { flex: 1; min-height: 0; overflow-y: auto; }
+.scrollBody .tableWrapper { flex: none; }

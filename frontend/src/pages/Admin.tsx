@@ -125,22 +125,22 @@ export default function Admin() {
                     </td>
                     <td>
                       {!u.mfaEnrolled ? <span className={styles.negative}>None</span>
-                        : [u.passkeys > 0 && `${u.passkeys} passkey${u.passkeys === 1 ? '' : 's'}`, u.totp && 'authenticator app', u.sso && 'SSO linked'].filter(Boolean).join(', ')}
+                        : [u.passkeys > 0 && `${u.passkeys} passkey${u.passkeys === 1 ? '' : 's'}`, u.totp && 'authenticator app', u.sso && 'SSO linked'].filter(Boolean).join(', ') || 'On'}
                     </td>
                     <td>{when(u.lastSeen)}</td>
                     <td className={styles.right}>{u.accounts} / {u.transactions}</td>
                     <td>{u.backupError ? <span className={styles.negative} title={u.backupError}>Failing</span> : day(u.lastBackupOn)}</td>
                     <td>{u.drillAt === null ? '—' : u.drillError ? <span className={styles.negative} title={u.drillError}>Failed {day(u.drillAt)}</span> : `OK ${day(u.drillAt)}`}</td>
                     <td>{u.lastBankSync === null ? '—' : <>{day(u.lastBankSync)}{u.bankSyncProblems && <span className={styles.negative}> · problems</span>}</>}</td>
-                    <td style={{ whiteSpace: 'nowrap', textAlign: 'right' }}>
+                    <td>
                       {!u.isMe && (
-                        <>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 4, alignItems: 'stretch' }}>
                           {u.locked
                             ? <button className={styles.btnSecondary} disabled={busy === u.id} onClick={() => act(u, 'unlock')}>Unlock</button>
-                            : <button className={styles.btnSecondary} disabled={busy === u.id} onClick={() => act(u, 'lock')}>Lock</button>}{' '}
-                          <button className={styles.btnSecondary} disabled={busy === u.id || u.activeSessions === 0} onClick={() => act(u, 'signout')}>Sign out</button>{' '}
+                            : <button className={styles.btnSecondary} disabled={busy === u.id} onClick={() => act(u, 'lock')}>Lock</button>}
+                          <button className={styles.btnSecondary} disabled={busy === u.id || u.activeSessions === 0} onClick={() => act(u, 'signout')}>Sign out</button>
                           <button className={styles.btnSecondary} disabled={busy === u.id || !u.mfaEnrolled} onClick={() => act(u, 'mfa')}>Reset second factor</button>
-                        </>
+                        </div>
                       )}
                     </td>
                   </tr>

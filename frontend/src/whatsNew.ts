@@ -17,6 +17,19 @@ export const WHATS_NEW_DAYS = 14;
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    date: '2026-12-23',
+    items: [
+      'Tags: label transactions across categories, like "Hawaii trip 2027" or "Tax deductible". Add them in a transaction\'s edit form; they show next to the payee in the register. Manage them in the new Tags section of the Categories page, and see what each one adds up to in the new Tags report.',
+      'New Tax Year Summary report: totals for the categories and tags you mark "Tax" on the Categories page, plus your investment gains (short-term and long-term) and dividends for the year. Export it as one CSV file for whoever does your taxes.',
+      'New Subscriptions report: finds charges that repeat every week, month, quarter or year, shows what each costs a year and when it\'s next due, and points out any that went up in price. Mark anything that isn\'t really a subscription to hide it.',
+      'Cash-Flow Forecast: tick "Include typical everyday spending" to also take off what you usually spend each week outside your bills, based on the last 90 days, for a more realistic projection.',
+      'Your backups are now tested automatically about once a month: Money Tracker restores the newest one into a temporary separate copy, checks that everything came back exactly, then deletes the copy. Your own data isn\'t touched. See the result, or run the check yourself, in Settings → Backups. If a check fails you\'re emailed.',
+      'Fixed: the Reconcile window could refuse today\'s date as "in the future" when your device\'s clock was in a different time zone from your account.',
+      'Fixed: on the Cash-Flow Forecast, the list of accounts at the top could be squeezed out of view.',
+      'For server owners: a new Admin page (for the emails listed in ADMIN_EMAILS) shows every account\'s sign-in, backup and bank-sync status, the background jobs, and lets you lock or unlock an account, sign it out everywhere, or reset its second factor. "Remember me" and the plain sign-in length can now be changed in the server settings, and the sign-in page shows how long "Remember me" lasts.',
+    ],
+  },
+  {
     date: '2026-12-20',
     items: [
       'You can now sign in with Authelia (single sign-on) if the server owner has set it up. Link your Authelia account once in Settings → Security, then use "Sign in with Authelia" on the sign-in page. If Authelia already checked two factors, you go straight in; otherwise Money Tracker still asks for your passkey or code. Email and password sign-in keeps working too.',

@@ -184,9 +184,10 @@ function resolveAmountValue(raw: string): number | null {
 // alone so the browser's native "Enter submits the form" behavior fires,
 // letting handleSubmit do the final 2-decimal round.
 function AmountField({
-  value, onChange, className, placeholder, tabIndex, inputRef, autoFocus,
+  value, onChange, className, placeholder, tabIndex, inputRef, autoFocus, ariaLabel,
 }: {
   value: string;
+  ariaLabel?: string;
   onChange: (val: string) => void;
   className?: string;
   placeholder?: string;
@@ -227,6 +228,7 @@ function AmountField({
         tabIndex={tabIndex}
         placeholder={placeholder}
         autoFocus={autoFocus}
+        aria-label={ariaLabel}
       />
       {evalResult && (
         evalResult.ok
@@ -693,6 +695,7 @@ export default function TransactionForm({ accountId: _accountId, accounts, initi
               <input
                 ref={payeeRef}
                 type="text"
+                aria-label="Payee"
                 className={styles.input}
                 value={payeeInput}
                 onChange={e => handlePayeeInput(e.target.value)}
@@ -775,6 +778,7 @@ export default function TransactionForm({ accountId: _accountId, accounts, initi
           <AmountField
             value={amount}
             onChange={setAmount}
+            ariaLabel="Amount"
             tabIndex={4}
             placeholder="e.g. 42.50 or (33.40*17)/14"
             inputRef={amountRef}
@@ -788,6 +792,7 @@ export default function TransactionForm({ accountId: _accountId, accounts, initi
             type="text"
             className={styles.input}
             value={memo}
+            aria-label="Memo"
             onChange={e => setMemo(e.target.value)}
             tabIndex={5}
           />

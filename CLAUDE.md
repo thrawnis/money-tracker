@@ -32,6 +32,8 @@ npm ci
 npm run dev      # Vite dev server → http://localhost:3000
 npm run build    # TypeScript compile + Vite bundle
 npm run lint     # ESLint
+npm test         # Vitest unit tests (src/**/*.test.ts)
+E2E_BASE_URL=http://localhost:3012 npm run e2e   # Playwright browser tests (e2e/) — ONLY against a DEMO_MODE=true server: they reset the demo account
 ```
 
 **Full stack (Docker)**:
@@ -68,9 +70,10 @@ Sensitive fields are encrypted with AES-256-GCM using a **per-user Data Encrypti
 - `Transaction.ImportedPayeeEncrypted`, `Transaction.ImportedMemoEncrypted`, `Transaction.ImportSourceEncrypted` (as-imported originals; `ImportedDate`/`ImportedAmount`/`ImportExternalId` are plain)
 - `ApplicationUser.PaymentMethodsEncrypted`, `IouPerson.EmailEncrypted`, `ApplicationUser.BackupKeyEncrypted` (the per-user 7z backup password)
 - `AiConversation.TitleEncrypted`, `AiMessage.ContentEncrypted`, `AiProposal.PayloadEncrypted`, `AiProposal.ResultEncrypted`
+- `Tag.NameEncrypted`
 - `InvestmentTrade.SymbolEncrypted`, `InvestmentTrade.NameEncrypted`, `InvestmentTrade.NotesEncrypted` (shares, prices, amounts plaintext; market data in `Security`/`SecurityPrice` is public and plaintext, never linked to a user)
 
-Because payee and category names are encrypted, **DB-level unique constraints are impossible** for those fields — uniqueness is enforced by loading all records and comparing in memory after decryption.
+Because payee, category and tag names are encrypted, **DB-level unique constraints are impossible** for those fields — uniqueness is enforced by loading all records and comparing in memory after decryption.
 
 ### Transfer Transactions
 Transfers are two linked `Transaction` rows. Each row carries:
@@ -95,12 +98,17 @@ All names (accounts, payees, categories, institutions) must be **case-insensitiv
 - **Destructive actions**: always require a `confirmDialog` before deleting or deactivating anything
 - **Search/filter boxes**: match with `utils/wildcard.ts` (frontend) or `WildcardPattern` (server) — case-insensitive, `*`/`?` wildcards — never a bare `includes`/`Contains`
 - **Page titles**: always call `usePageTitle('Money Tracker')` — do not use page-specific titles
+- **Pages load on demand**: add page routes in `App.tsx` with `lazyPage(() => import('./pages/X'))`, not a static import
+- **Reports**: self-contained reports (forecast, tags, tax, subscriptions) live in `components/*Report.tsx` and are wrapped in `styles.scrollBody` on the Reports page
 
 ### AI Assistant
 The AI server is configured only in `.env` (`AI_PROVIDER`/`AI_BASE_URL`/`AI_API_KEY`/`AI_MODEL`; receipt scanning uses them too unless `RECEIPT_*` are set) — resolved in `GeneralAi`. `AiAssistant` sends questions to its OpenAI-compatible `/chat/completions` API with read-only tools from `AiTools`. Lookup tools must stay read-only, filter by the user, respect the user's `AiShare*` flags, and never include account numbers or notes. Changes go only through `AiProposals`: a `propose_*` tool records a proposal (no writes); the user applies it from the Ask page, and `ApplyAsync` re-validates everything then.
 
 ### Home-screen App (PWA)
 `src/pwa/` holds the service worker (`sw.ts`, built into `/sw.js` by the plugin in `vite.config.ts`, production only), its pure rules (`swRules.ts`, tested in `__tests__/pwa.test.ts`), registration/update (`register.ts`), offline detection (`connectivity.ts`) and the install hint. `PwaHost` shows the update prompt, the offline banner, the privacy cover and the hint; `ServerUnreachable` is the signed-out offline screen. **The service worker must never cache `/api/`, user data or uploads**; only the build's static files are precached. Never reload automatically (`hasUnsavedChanges()` guards Reload). Save generated files with `utils/download.ts` `saveFile`, not a hand-rolled `a.download`. Use `env(safe-area-inset-*)` for anything fixed to a screen edge.
+
+### Admin & Backup Check
+Admins come from `ADMIN_EMAILS` (`AdminAccess.RoleForTokenAsync`, applied at every token issue/refresh). `AdminController` (`[Authorize(Roles = Admin)]`) shows counts and status only — never anyone's transactions or balances — and can lock (an `AdminAccess.AdminLockUntil` lockout, refused in `IssueTokensAsync` and refresh), unlock, sign out and reset second factors. `RestoreDrillService` restores each user's newest backup monthly into a throwaway `…@restore-drill.invalid` account, compares it with `BackupCompare` and deletes it; throwaway accounts are hidden everywhere (`RestoreDrillService.IsDrillAccount`). When you add user data to backups, add it to `BackupCompare` too.
 
 ### Public IOU Payment Pages
 `/pay/:token` (frontend `Pay.tsx`, API `PayController`, `[AllowAnonymous]`) is the only signed-out data view. The token is the key: store only its SHA-256 hash (`IouShareLink`), honour expiry/revocation, and return only date, payee and remaining amount per open IOU plus the user's payment options (`IouPaymentPages`). Never add memos, notes, account details or other people's data to it.

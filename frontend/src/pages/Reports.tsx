@@ -349,24 +349,24 @@ export default function Reports() {
         {special === 'tags' ? (
           <div className={styles.main}>
             <div className={styles.mainHeader}><h2 className={styles.pageTitle}>Tags</h2></div>
-            <TagsReport />
+            <div className={styles.scrollBody}><TagsReport /></div>
           </div>
         ) : special === 'tax' ? (
           <div className={styles.main}>
             <div className={styles.mainHeader}><h2 className={styles.pageTitle}>Tax Year Summary</h2></div>
-            <TaxReport />
+            <div className={styles.scrollBody}><TaxReport /></div>
           </div>
         ) : special === 'subscriptions' ? (
           <div className={styles.main}>
             <div className={styles.mainHeader}><h2 className={styles.pageTitle}>Subscriptions</h2></div>
-            <SubscriptionsReport />
+            <div className={styles.scrollBody}><SubscriptionsReport /></div>
           </div>
         ) : special === 'forecast' ? (
           <div className={styles.main}>
             <div className={styles.mainHeader}>
               <h2 className={styles.pageTitle}>Cash-Flow Forecast</h2>
             </div>
-            <CashFlowForecastReport />
+            <div className={styles.scrollBody}><CashFlowForecastReport /></div>
           </div>
         ) : special === 'trends' ? (
           <div className={styles.main}>
