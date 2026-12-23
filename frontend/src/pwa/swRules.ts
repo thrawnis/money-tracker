@@ -56,6 +56,13 @@ export function strategyFor(
   return 'network';
 }
 
+/**
+ * A page load got this status: use the server's page, or the cached shell instead? A proxy in front of the app
+ * answers 502/503/504 (or another 5xx) while the app restarts during a deploy; the shell then opens and shows
+ * "Can't reach the server" with Try again, rather than the proxy's error page.
+ */
+export const useShellInstead = (status: number) => status >= 500;
+
 /** Cache name for one build. Old builds' caches are deleted on activate. */
 export const cacheName = (version: string) => `mt-shell-${version}`;
 export const isOurCache = (name: string) => name.startsWith('mt-shell-');

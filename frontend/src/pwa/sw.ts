@@ -3,7 +3,7 @@
  * vite.config.ts (production builds only), which fills in the build version
  * and the precache list. It caches the app shell only — see swRules.ts.
  */
-import { cacheName, isOurCache, strategyFor } from './swRules';
+import { cacheName, isOurCache, strategyFor, useShellInstead } from './swRules';
 
 declare const __SW_VERSION__: string;
 declare const __SW_PRECACHE__: string[];
@@ -55,17 +55,19 @@ sw.addEventListener('fetch', e => {
   }
 
   // Navigation: always try the server first so the newest page is used;
-  // if it can't be reached, open the cached shell (which shows the
-  // "Can't reach the server" screen). The page itself is never stored here.
+  // if it can't be reached (or a proxy in front of it answers 5xx during a
+  // restart), open the cached shell (which shows the "Can't reach the server"
+  // screen). The page itself is never stored here.
   e.respondWith((async () => {
+    let res: Response | null = null;
     try {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), NAV_TIMEOUT_MS);
-      try { return await fetch(e.request, { signal: controller.signal }); }
+      try { res = await fetch(e.request, { signal: controller.signal }); }
       finally { clearTimeout(timer); }
-    } catch {
-      const shell = await caches.match('/index.html', { cacheName: CACHE });
-      return shell ?? Response.error();
-    }
+      if (!useShellInstead(res.status)) return res;
+    } catch { /* no answer: the shell below */ }
+    const shell = await caches.match('/index.html', { cacheName: CACHE });
+    return shell ?? res ?? Response.error();
   })());
 });

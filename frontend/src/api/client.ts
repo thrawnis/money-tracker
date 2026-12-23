@@ -47,6 +47,9 @@ api.interceptors.response.use(res => { setServerUnreachable(false); return res; 
       original.headers.Authorization = `Bearer ${token}`;
       return api(original);
     } catch (refreshError) {
+      // A lost connection (or the API restarting behind the proxy) isn't the end of the session: keep it, show the
+      // "Can't reach the server" banner, and carry on once the server is back. Only the server saying no signs out.
+      if (isUnreachableError(refreshError)) { setServerUnreachable(true); return Promise.reject(error); }
       setAccessToken(null);
       // Email verification is now required for this account: open that screen.
       const verify = verificationRequired(refreshError);
