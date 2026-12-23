@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { buildPrecacheList, isPrivatePath, strategyFor, cacheName, isOurCache } from '../pwa/swRules';
+import { buildPrecacheList, isPrivatePath, strategyFor, cacheName, isOurCache, useShellInstead } from '../pwa/swRules';
 import { shouldShowInstallHint, isAppleMobile } from '../pwa/installHint';
 import { shouldRegister, watchRegistration, onUpdateAvailable } from '../pwa/register';
 import { isUnreachableError } from '../pwa/connectivity';
@@ -45,6 +45,13 @@ describe('service worker cache rules', () => {
     expect(cacheName('abc')).toBe('mt-shell-abc');
     expect(isOurCache('mt-shell-old')).toBe(true);
     expect(isOurCache('something-else')).toBe(false);
+  });
+});
+
+describe('page loads during a restart', () => {
+  it('opens the cached shell instead of a proxy error page', () => {
+    expect([502, 503, 504, 500].map(useShellInstead)).toEqual([true, true, true, true]);
+    expect([200, 304, 404, 401].map(useShellInstead)).toEqual([false, false, false, false]);
   });
 });
 

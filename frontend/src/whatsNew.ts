@@ -19,6 +19,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   {
     date: '2026-12-23',
     items: [
+      'If the server restarts or your connection drops while you\'re using the app, you stay signed in: the app says it can\'t reach the server and carries on once it\'s back, instead of sending you to the sign-in page.',
       'Tags: label transactions across categories, like "Hawaii trip 2027" or "Tax deductible". Add them in a transaction\'s edit form; they show next to the payee in the register. Manage them in the new Tags section of the Categories page, and see what each one adds up to in the new Tags report.',
       'New Tax Year Summary report: totals for the categories and tags you mark "Tax" on the Categories page, plus your investment gains (short-term and long-term) and dividends for the year. Export it as one CSV file for whoever does your taxes.',
       'New Subscriptions report: finds charges that repeat every week, month, quarter or year, shows what each costs a year and when it\'s next due, and points out any that went up in price. Mark anything that isn\'t really a subscription to hide it.',
