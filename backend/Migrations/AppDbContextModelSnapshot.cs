@@ -508,6 +508,15 @@ namespace MoneyTracker.Migrations
                     b.Property<bool>("PhoneNumberConfirmed")
                         .HasColumnType("boolean");
 
+                    b.Property<DateTime?>("RestoreDrillAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("RestoreDrillBackup")
+                        .HasColumnType("text");
+
+                    b.Property<string>("RestoreDrillError")
+                        .HasColumnType("text");
+
                     b.Property<string>("SecurityStamp")
                         .HasColumnType("text");
 

@@ -28,6 +28,7 @@ const Payees = lazyPage(() => import('./pages/Payees'));
 const TransactionSearch = lazyPage(() => import('./pages/TransactionSearch'));
 const AllTransactions = lazyPage(() => import('./pages/AllTransactions'));
 const Ious = lazyPage(() => import('./pages/Ious'));
+const Admin = lazyPage(() => import('./pages/Admin'));
 import Login from './pages/auth/Login';
 import Register from './pages/auth/Register';
 import SetupTotp from './pages/auth/SetupTotp';
@@ -89,6 +90,7 @@ const router = createBrowserRouter(
         <Route path="ious"                    element={<Ious />} />
         <Route path="utilities"               element={<Utilities />} />
         <Route path="settings"                element={<Settings />} />
+        <Route path="admin"                   element={<Admin />} />
         <Route path="whats-new"               element={<WhatsNew />} />
         <Route path="ask"                     element={<Ask />} />
         <Route path="*"                       element={<Navigate to="/" replace />} />

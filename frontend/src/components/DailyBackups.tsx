@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useState } from 'react';
 import {
-  getBackups, saveBackupSettings, backUpNow, getBackupSummary, restoreBackup, downloadBackup,
+  getBackups, saveBackupSettings, backUpNow, checkBackupNow, getBackupSummary, restoreBackup, downloadBackup,
   type BackupsOverview, type BackupInfo, type BackupSummary, type RestoreAccountChoice, type RestoreResult,
 } from '../api/backups';
 import { useUnsavedChanges } from '../hooks/useUnsavedChanges';
@@ -28,7 +28,7 @@ const money = (n: number) => n.toLocaleString('en-US', { style: 'currency', curr
 export default function DailyBackups() {
   const [data, setData] = useState<BackupsOverview | null>(null);
   const [included, setIncluded] = useState<string[]>([]);
-  const [busy, setBusy] = useState<'save' | 'backup' | null>(null);
+  const [busy, setBusy] = useState<'save' | 'backup' | 'check' | null>(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [restoring, setRestoring] = useState<BackupInfo | null>(null);
@@ -57,6 +57,17 @@ export default function DailyBackups() {
     finally { setBusy(null); }
   };
 
+  const check = async () => {
+    setBusy('check'); setError(''); setNotice('');
+    try {
+      const r = await checkBackupNow();
+      await load();
+      if (r.ok) setNotice(`Backup check passed: ${r.message}`); else setError(r.message);
+    }
+    catch (err) { setError(await msg(err, 'The backup check failed.')); }
+    finally { setBusy(null); }
+  };
+
   const all = data.sections.every(s => included.includes(s.id));
   return (
     <div className={styles.tabSection}>
@@ -67,6 +78,23 @@ export default function DailyBackups() {
       </p>
       {!data.available && <div className={styles.error}>Backups aren't available: 7-Zip isn't installed on the server.</div>}
       {data.lastError && <div className={styles.error}>The last backup didn't work: {data.lastError}</div>}
+
+      <div className={styles.prefGroup}>
+        <p className={styles.prefGroupTitle}>Backup check</p>
+        <p className={styles.hint} style={{ marginBottom: 6 }}>
+          About once a month, overnight, Money Tracker restores your newest backup into a temporary, separate copy and checks that
+          {' '}everything came back exactly, then deletes the copy. Your own data isn't touched. If the check fails you're emailed
+          {' '}(when email is set up).
+        </p>
+        <p style={{ fontSize: 14, margin: '0 0 8px' }}>
+          {!data.drill?.at ? 'Not checked yet.'
+            : data.drill.ok ? <>✓ Last check passed on {new Date(data.drill.at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}.</>
+            : <span style={{ color: 'var(--c-cc0000)' }}>✗ Last check failed on {new Date(data.drill.at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}: {data.drill.error}</span>}
+        </p>
+        <button className={styles.btnSecondary} onClick={() => void check()} disabled={busy !== null || !data.available || data.backups.length === 0}>
+          {busy === 'check' ? 'Checking… (this can take a minute)' : 'Check my latest backup now'}
+        </button>
+      </div>
 
       <div className={styles.prefGroup}>
         <p className={styles.prefGroupTitle}>What's backed up</p>

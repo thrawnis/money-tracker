@@ -23,14 +23,46 @@ public class CashFlowForecast(AppDbContext db, IEncryptionService encryption)
     public static readonly AccountType[] ForecastTypes =
         [AccountType.Checking, AccountType.Savings, AccountType.Cash, AccountType.CreditCard, AccountType.Other];
 
-    public record Event(DateOnly Date, string Description, decimal Amount, decimal Balance, bool Scheduled);
+    public record Event(DateOnly Date, string Description, decimal Amount, decimal Balance, bool Scheduled, bool Estimate = false);
 
     public record AccountForecast(
         int AccountId, string Name, string Type, decimal CurrentBalance, decimal? Threshold,
         decimal LowestBalance, DateOnly LowestDate, DateOnly? FirstBelowThreshold,
-        decimal EndBalance, List<Event> Events);
+        decimal EndBalance, List<Event> Events,
+        /// <summary>Typical unscheduled spending per week, when asked for (see includeEveryday).</summary>
+        decimal? EverydayWeekly = null);
 
-    public async Task<List<AccountForecast>> ForUserAsync(ApplicationUser user, int days, IEnumerable<AccountType>? types = null)
+    /// <summary>How far back "typical everyday spending" looks.</summary>
+    public const int EverydayLookbackDays = 90;
+
+    /// <summary>
+    /// Typical everyday spending per week from the last <see cref="EverydayLookbackDays"/> days of
+    /// money out that isn't scheduled: a positive amount (0 when there's none).
+    /// </summary>
+    public static decimal WeeklyFromHistory(IEnumerable<decimal> outflows) =>
+        Math.Round(Math.Abs(outflows.Where(a => a < 0).Sum()) / EverydayLookbackDays * 7m, 2);
+
+    /// <summary>
+    /// Spreads a weekly estimate over the horizon: one "Everyday spending (estimate)"
+    /// item every 7 days after today, plus a part-week at the end.
+    /// </summary>
+    public static List<(DateOnly Date, decimal Amount)> EverydayEvents(decimal weekly, DateOnly today, DateOnly end)
+    {
+        var list = new List<(DateOnly, decimal)>();
+        if (weekly <= 0) return list;
+        var d = today;
+        while (d.AddDays(7) <= end) { d = d.AddDays(7); list.Add((d, -weekly)); }
+        var rest = end.DayNumber - d.DayNumber;
+        if (rest > 0) list.Add((end, -Math.Round(weekly * rest / 7m, 2)));
+        return list;
+    }
+
+    /// <param name="includeEveryday">
+    /// Also subtract typical everyday spending (unscheduled money out over the last 90 days,
+    /// leaving out transfers, loan charges and payees that have a bill on that account), so
+    /// the projection isn't only bills and paydays.
+    /// </param>
+    public async Task<List<AccountForecast>> ForUserAsync(ApplicationUser user, int days, IEnumerable<AccountType>? types = null, bool includeEveryday = false)
     {
         var dek = user.EncryptedDataKey;
         var today = UserClock.Today(user);
@@ -106,6 +138,29 @@ public class CashFlowForecast(AppDbContext db, IEncryptionService encryption)
             }
         }
 
+        var weekly = new Dictionary<int, decimal>();
+        if (includeEveryday)
+        {
+            var since = today.AddDays(-EverydayLookbackDays);
+            var billPayees = (await db.ScheduledTransactions
+                    .Where(s => s.UserId == user.Id && s.IsActive && s.PayeeId != null && ids.Contains(s.AccountId))
+                    .Select(s => new { s.AccountId, PayeeId = s.PayeeId!.Value }).ToListAsync())
+                .Select(x => (x.AccountId, x.PayeeId)).ToHashSet();
+            var past = await db.Transactions
+                .Where(t => ids.Contains(t.AccountId) && !t.IsVoided && t.Amount < 0
+                    && t.TransferTransactionId == null && t.ScheduledTransactionId == null && t.LoanChargeForTransactionId == null
+                    && (t.PostDate ?? t.Date) > since && (t.PostDate ?? t.Date) <= today)
+                .Select(t => new { t.AccountId, t.PayeeId, t.Amount }).ToListAsync();
+            foreach (var g in past.Where(t => t.PayeeId is not int p || !billPayees.Contains((t.AccountId, p))).GroupBy(t => t.AccountId))
+            {
+                var w = WeeklyFromHistory(g.Select(t => t.Amount));
+                if (w <= 0) continue;
+                weekly[g.Key] = w;
+                foreach (var (date, amount) in EverydayEvents(w, today, end))
+                    events[g.Key].Add((date, "Everyday spending (estimate)", amount, false));
+            }
+        }
+
         return accounts.Select(a =>
         {
             var balance = a.OpeningBalance + sums.GetValueOrDefault(a.Id);
@@ -120,12 +175,12 @@ public class CashFlowForecast(AppDbContext db, IEncryptionService encryption)
             foreach (var e in events[a.Id].OrderBy(e => e.Date).ThenByDescending(e => e.Amount))
             {
                 balance += e.Amount;
-                list.Add(new Event(e.Date, e.Desc, e.Amount, balance, e.Scheduled));
+                list.Add(new Event(e.Date, e.Desc, e.Amount, balance, e.Scheduled, Estimate: e.Desc == "Everyday spending (estimate)" && !e.Scheduled));
                 if (balance < lowest) { lowest = balance; lowestDate = e.Date; }
                 if (firstBelow is null && balance < threshold) firstBelow = e.Date;
             }
             return new AccountForecast(a.Id, names[a.Id], a.Type.ToString(), current, threshold,
-                lowest, lowestDate, firstBelow, balance, list);
+                lowest, lowestDate, firstBelow, balance, list, weekly.TryGetValue(a.Id, out var w) ? w : (includeEveryday ? 0 : null));
         })
         .OrderBy(f => f.Name)
         .ToList();

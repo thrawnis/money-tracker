@@ -20,6 +20,7 @@ public class PreferencesController(
     UserManager<ApplicationUser> userManager,
     JwtService jwtService,
     IAuditService audit,
+    MoneyTracker.Auth.AdminAccess adminAccess,
     IConfiguration config) : ControllerBase
 {
     /// <summary>
@@ -108,8 +109,7 @@ public class PreferencesController(
         user.TimeZoneId = dto.TimeZoneId;
         await db.SaveChangesAsync();
 
-        var roles = await userManager.GetRolesAsync(user);
-        var role  = roles.Contains(Roles.Admin) ? Roles.Admin : Roles.Standard;
+        var role  = await adminAccess.RoleForTokenAsync(user);
         var (accessToken, expiry) = jwtService.GenerateAccessToken(user, role);
 
         await audit.LogAsync("SET_TIMEZONE", "User", null, new { timeZoneId = dto.TimeZoneId });

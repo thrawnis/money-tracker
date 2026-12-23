@@ -105,6 +105,13 @@ public class ApplicationUser : IdentityUser
     // usually have no category column at all). See VoidPayeeMigrationService.
     public bool VoidPayeesMigrated { get; set; } = false;
 
+    /// <summary>When the monthly backup check (RestoreDrillService) last ran for this user.</summary>
+    public DateTime? RestoreDrillAt { get; set; }
+    /// <summary>Why the last backup check failed; null when it passed.</summary>
+    public string? RestoreDrillError { get; set; }
+    /// <summary>The backup file the last check restored.</summary>
+    public string? RestoreDrillBackup { get; set; }
+
     public ICollection<RefreshToken> RefreshTokens { get; set; } = [];
     public ICollection<UserPasskeyCredential> PasskeyCredentials { get; set; } = [];
 }

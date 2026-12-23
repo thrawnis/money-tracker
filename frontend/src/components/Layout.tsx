@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Suspense } from 'react';
 import PageLoading from './PageLoading';
+import { useAuth } from '../contexts/auth-context';
 import ImportDraftBanner from './ImportDraftBanner';
 import KeyboardShortcutsModal from './KeyboardShortcutsModal';
 import WhatsNewBanner from './WhatsNewBanner';
@@ -12,6 +13,7 @@ interface Props {
 }
 
 export default function Layout({ onLogout }: Props) {
+  const { user } = useAuth();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [showShortcuts, setShowShortcuts] = useState(false);
 
@@ -107,6 +109,11 @@ export default function Layout({ onLogout }: Props) {
           <NavLink to="/settings" className={navItem} onClick={closeSidebar}>
             Settings
           </NavLink>
+          {user?.role === 'Admin' && (
+            <NavLink to="/admin" className={navItem} onClick={closeSidebar}>
+              Admin
+            </NavLink>
+          )}
         </section>
 
         <div className={styles.sidebarFooter}>

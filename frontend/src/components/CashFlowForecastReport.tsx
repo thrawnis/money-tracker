@@ -35,10 +35,16 @@ export default function CashFlowForecastReport() {
   const [selected, setSelected] = useState<number | null>(null);
   const [editing, setEditing] = useState<{ id: number; value: string } | null>(null);
   const [reload, setReload] = useState(0);
+  // Remembered per browser (a convenience, not data).
+  const [everyday, setEveryday] = useState(() => { try { return localStorage.getItem('mt.forecastEveryday') === '1'; } catch { return false; } });
+  const toggleEveryday = (on: boolean) => {
+    setEveryday(on);
+    try { localStorage.setItem('mt.forecastEveryday', on ? '1' : '0'); } catch { /* fine */ }
+  };
 
   useEffect(() => {
     let cancelled = false;
-    getForecast(days)
+    getForecast(days, false, everyday)
       .then(d => {
         if (cancelled) return;
         setData(d);
@@ -47,7 +53,7 @@ export default function CashFlowForecastReport() {
       })
       .catch(() => { if (!cancelled) setError('Failed to load the forecast.'); });
     return () => { cancelled = true; };
-  }, [days, reload]);
+  }, [days, reload, everyday]);
 
   const saveThreshold = async () => {
     if (!editing) return;
@@ -74,11 +80,19 @@ export default function CashFlowForecastReport() {
           <select value={days} onChange={e => setDays(Number(e.target.value))} aria-label="Days to forecast">
             {[30, 60, 90].map(d => <option key={d} value={d}>{d} days</option>)}
           </select>
+          <label style={{ display: 'inline-flex', gap: 6, alignItems: 'center', fontSize: 14, marginLeft: 12 }}>
+            <input type="checkbox" checked={everyday} onChange={e => toggleEveryday(e.target.checked)} />
+            Include typical everyday spending
+          </label>
         </div>
         <p style={{ margin: '6px 0 0', fontSize: 13, opacity: 0.8 }}>
           Starts from today's balance and adds transactions already dated in the future plus upcoming occurrences of your
-          {' '}bills and scheduled transfers. Everyday spending that isn't scheduled isn't included, so real balances will
-          {' '}usually run a little lower. Bank-reported (balance-only) accounts, investments and loans aren't forecast.
+          {' '}bills and scheduled transfers.{' '}
+          {everyday
+            ? <>It also takes off your typical everyday spending each week: the average of money out over the last 90 days
+              {' '}that wasn't a bill, transfer or loan charge (income that isn't scheduled isn't added).</>
+            : <>Everyday spending that isn't scheduled isn't included unless you tick the box, so real balances will usually run a little lower.</>}
+          {' '}Bank-reported (balance-only) accounts, investments and loans aren't forecast.
         </p>
       </div>
 
@@ -138,6 +152,11 @@ export default function CashFlowForecastReport() {
       {sel && series && (
         <div style={{ marginTop: 16 }}>
           <h3 style={{ margin: '0 0 6px', fontSize: 15 }}>{sel.name} — projected balance</h3>
+          {everyday && sel.everydayWeekly != null && (
+            <p style={{ fontSize: 13, margin: '0 0 6px', opacity: 0.85 }}>
+              Everyday spending estimate: {money(sel.everydayWeekly)} a week.
+            </p>
+          )}
           <LineChart
             label={`${sel.name} projected balance over ${data!.days} days`}
             dates={series.dates}
@@ -161,7 +180,7 @@ export default function CashFlowForecastReport() {
                   {sel.events.map((e, i) => (
                     <tr key={i}>
                       <td>{day(e.date)}</td>
-                      <td>{e.description}{e.scheduled && <span style={{ opacity: 0.6 }}> · scheduled</span>}</td>
+                      <td style={e.estimate ? { fontStyle: 'italic', opacity: 0.8 } : undefined}>{e.description}{e.scheduled && <span style={{ opacity: 0.6 }}> · scheduled</span>}</td>
                       <td className={`${styles.right} ${e.amount < 0 ? styles.negative : ''}`}>{money(e.amount)}</td>
                       <td className={`${styles.right} ${sel.threshold !== null && e.balance < sel.threshold ? styles.negative : ''}`}>{money(e.balance)}</td>
                     </tr>

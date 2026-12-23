@@ -217,6 +217,7 @@ builder.Services.AddScoped<BackupSnapshotBuilder>();
 builder.Services.AddScoped<UserBackupService>();
 builder.Services.AddScoped<UserBackupRestore>();
 builder.Services.AddHostedService<DailyBackupService>();
+builder.Services.AddHostedService<RestoreDrillService>();
 // Investment prices (Tiingo; PRICE_API_KEY in .env).
 builder.Services.AddHttpClient(PriceClient.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(60));
 builder.Services.AddScoped<PriceClient>();
@@ -231,6 +232,7 @@ builder.Services.AddHttpClient(AiAssistant.HttpClientName, c => c.Timeout = Time
 builder.Services.AddSingleton<EmailSender>();
 builder.Services.AddMemoryCache();
 builder.Services.AddSingleton<MoneyTracker.Auth.Services.OidcService>();
+builder.Services.AddScoped<MoneyTracker.Auth.AdminAccess>();
 builder.Services.AddHttpClient(MoneyTracker.Auth.Services.OidcService.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(20));
 builder.Services.AddSingleton<EmailVerificationPolicy>();
 builder.Services.AddScoped<EmailDigestBuilder>();

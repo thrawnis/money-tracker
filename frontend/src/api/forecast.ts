@@ -8,6 +8,8 @@ export interface ForecastEvent {
   balance: number;
   /** From a scheduled bill/transfer not yet created as a transaction. */
   scheduled: boolean;
+  /** The weekly "everyday spending" estimate, when included. */
+  estimate?: boolean;
 }
 
 export interface AccountForecast {
@@ -23,6 +25,8 @@ export interface AccountForecast {
   firstBelowThreshold?: string | null;
   endBalance: number;
   events: ForecastEvent[];
+  /** Typical unscheduled spending per week (only when asked for). */
+  everydayWeekly?: number | null;
 }
 
 export interface Forecast {
@@ -31,8 +35,8 @@ export interface Forecast {
   accounts: AccountForecast[];
 }
 
-export const getForecast = (days = 30, watchedOnly = false): Promise<Forecast> =>
-  api.get('/forecast', { params: { days, watchedOnly } }).then(r => r.data);
+export const getForecast = (days = 30, watchedOnly = false, includeEveryday = false): Promise<Forecast> =>
+  api.get('/forecast', { params: { days, watchedOnly, includeEveryday } }).then(r => r.data);
 
 /** null resets to the default ($0 for checking/savings/cash, no warning otherwise). */
 export const setLowBalanceThreshold = (accountId: number, threshold: number | null) =>

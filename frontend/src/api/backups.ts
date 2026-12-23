@@ -21,6 +21,8 @@ export interface BackupsOverview {
   dailyAt: string;
   lastDailyBackupOn: string | null;
   lastError: string | null;
+  /** The monthly backup check: the newest backup restored into a throwaway account and compared. */
+  drill?: { at: string | null; ok: boolean; error: string | null; backup: string | null };
   available: boolean;
 }
 export interface BackupSummary {
@@ -47,3 +49,7 @@ export const restoreBackup = (fileName: string, body: { sections: string[]; acco
 export const downloadBackup = (fileName: string, password: string | null, exportToken: string): Promise<Blob> =>
   api.post(`/backups/${encodeURIComponent(fileName)}/download`, { password }, { headers: { 'X-Export-Token': exportToken }, responseType: 'blob', timeout: 0 })
     .then(r => r.data);
+
+/** Restores the newest backup into a throwaway account and compares it (takes a little while). */
+export const checkBackupNow = (): Promise<{ ok: boolean; message: string; backup: string | null }> =>
+  api.post('/backups/drill', null, { timeout: 0 }).then(r => r.data);

@@ -40,6 +40,7 @@ public class AuthController(
     DuplicateNameMergeService       duplicateNameMerge,
     EmailVerificationPolicy         verificationPolicy,
     OidcService                     oidc,
+    AdminAccess                     adminAccess,
     IConfiguration                  config) : ControllerBase
 {
     private bool IsDemoMode => config["DEMO_MODE"] == "true";
@@ -115,7 +116,7 @@ public class AuthController(
         var result = await signInManager.CheckPasswordSignInAsync(user, request.Password, lockoutOnFailure: true);
 
         if (result.IsLockedOut)
-            return StatusCode(429, "Account locked due to too many failed attempts. Try again later.");
+            return StatusCode(429, LockedMessage(user));
 
         if (!result.Succeeded)
             return Unauthorized("Invalid credentials.");
@@ -270,7 +271,7 @@ public class AuthController(
         var user = await userManager.FindByIdAsync(link.UserId);
         if (user is null) return Unauthorized(new { message = "The sign-in expired. Please try again." });
         if (await userManager.IsLockedOutAsync(user))
-            return StatusCode(429, new { message = "Account locked due to too many failed attempts. Try again later." });
+            return StatusCode(429, new { message = LockedMessage(user) });
 
         link.LastUsedAt = DateTime.UtcNow;
         await db.SaveChangesAsync(ct);
@@ -404,7 +405,7 @@ public class AuthController(
         if (user is null) return Unauthorized();
 
         if (await userManager.IsLockedOutAsync(user))
-            return StatusCode(429, "Account locked due to too many failed attempts. Try again later.");
+            return StatusCode(429, LockedMessage(user));
 
         var valid = await userManager.VerifyTwoFactorTokenAsync(
             user,
@@ -442,7 +443,7 @@ public class AuthController(
             return Unauthorized(new { message = "Two-factor authentication is already enrolled." });
 
         if (await userManager.IsLockedOutAsync(user))
-            return StatusCode(429, "Account locked due to too many failed attempts. Try again later.");
+            return StatusCode(429, LockedMessage(user));
 
         var valid = await userManager.VerifyTwoFactorTokenAsync(
             user,
@@ -479,7 +480,7 @@ public class AuthController(
             return Unauthorized(new { message = "No authenticator app is set up for this account. Use your passkey." });
 
         if (await userManager.IsLockedOutAsync(user))
-            return StatusCode(429, "Account locked due to too many failed attempts. Try again later.");
+            return StatusCode(429, LockedMessage(user));
 
         var valid = await userManager.VerifyTwoFactorTokenAsync(
             user,
@@ -564,7 +565,7 @@ public class AuthController(
         if (!await db.PasskeyCredentials.AnyAsync(c => c.UserId == user.Id))
             return BadRequest(new { message = "No passkey is set up for this account. Use your authenticator app." });
         if (await userManager.IsLockedOutAsync(user))
-            return StatusCode(429, "Account locked due to too many failed attempts. Try again later.");
+            return StatusCode(429, LockedMessage(user));
 
         var optionsJson = await passkeyService.BeginAuthenticationAsync(user);
         HttpContext.Session.SetString("passkeyAuthOptions", optionsJson);
@@ -580,7 +581,7 @@ public class AuthController(
         var user = await userManager.FindByIdAsync(request.UserId);
         if (user is null) return Unauthorized();
         if (await userManager.IsLockedOutAsync(user))
-            return StatusCode(429, "Account locked due to too many failed attempts. Try again later.");
+            return StatusCode(429, LockedMessage(user));
 
         var optionsJson = HttpContext.Session.GetString("passkeyAuthOptions");
         if (optionsJson is null) return BadRequest(new { message = "Passkey sign-in timed out. Please try again." });
@@ -638,7 +639,7 @@ public class AuthController(
 
         var user = credential.User;
         if (await userManager.IsLockedOutAsync(user))
-            return StatusCode(429, "Account locked due to too many failed attempts. Try again later.");
+            return StatusCode(429, LockedMessage(user));
 
         await db.SaveChangesAsync();   // sign counter / last used
         await userManager.ResetAccessFailedCountAsync(user);
@@ -837,7 +838,7 @@ public class AuthController(
         var user = await userManager.FindByIdAsync(userId);
         if (user is null) return Unauthorized(new { message = "Your sign-in timed out. Please sign in again." });
         if (await userManager.IsLockedOutAsync(user))
-            return StatusCode(429, new { message = "Account locked due to too many failed attempts. Try again later." });
+            return StatusCode(429, new { message = LockedMessage(user) });
 
         var ok = await userManager.VerifyUserTokenAsync(user, TokenOptions.DefaultEmailProvider, EmailVerifyPurpose, (request.Code ?? "").Trim());
         if (!ok)
@@ -952,8 +953,15 @@ public class AuthController(
         await voidPayeeMigration.RunIfNeededAsync(stored.User);
         await duplicateNameMerge.RunAsync(stored.User);
 
-        var roles = await userManager.GetRolesAsync(stored.User);
-        var role  = roles.Contains(Roles.Admin) ? Roles.Admin : Roles.Standard;
+        // An administrator locked this account: the session ends here.
+        if (AdminAccess.IsAdminLocked(stored.User))
+        {
+            RevokeOutright(stored);
+            await db.SaveChangesAsync();
+            Response.Cookies.Delete("refreshToken");
+            return Unauthorized("This account has been locked by an administrator.");
+        }
+        var role  = await adminAccess.RoleForTokenAsync(stored.User);
 
         var (accessToken, expiry) = jwtService.GenerateAccessToken(stored.User, role);
 
@@ -1072,6 +1080,10 @@ public class AuthController(
     /// (login or register) for the given user. Required before any MFA
     /// setup/verify or passkey operation may proceed.
     /// </summary>
+    private static string LockedMessage(ApplicationUser user) => AdminAccess.IsAdminLocked(user)
+        ? "This account has been locked by an administrator."
+        : "Account locked due to too many failed attempts. Try again later.";
+
     private bool MfaStepAuthorized(string userId) =>
         HttpContext.Session.GetString("mfaUserId") == userId;
 
@@ -1110,8 +1122,10 @@ public class AuthController(
         await voidPayeeMigration.RunIfNeededAsync(user);
         await duplicateNameMerge.RunAsync(user);
 
-        var roles      = await userManager.GetRolesAsync(user);
-        var role       = roles.Contains(Roles.Admin) ? Roles.Admin : Roles.Standard;
+        // Every sign-in path ends here, so this is where an administrator's lock stops it.
+        if (AdminAccess.IsAdminLocked(user))
+            return StatusCode(403, new { message = "This account has been locked by an administrator." });
+        var role       = await adminAccess.RoleForTokenAsync(user);
         var rememberMe = HttpContext.Session.GetString("rememberMe") == "1";
 
         var (accessToken, expiry) = jwtService.GenerateAccessToken(user, role);

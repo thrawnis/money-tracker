@@ -65,7 +65,22 @@ public class BackupsController(
             lastDailyBackupOn = user.LastDailyBackupOn,
             lastError = user.BackupLastError,
             available = SevenZip.Available,
+            // The monthly backup check: the newest backup restored into a throwaway account and compared.
+            drill = new { at = user.RestoreDrillAt, ok = user.RestoreDrillAt is not null && user.RestoreDrillError is null, error = user.RestoreDrillError, backup = user.RestoreDrillBackup },
         });
+    }
+
+    /// <summary>"Check my latest backup now": the same test restore the monthly check runs.</summary>
+    [HttpPost("drill")]
+    public async Task<IActionResult> DrillNow([FromServices] IServiceProvider services)
+    {
+        var user = await CurrentUserAsync();
+        if (user is null) return Unauthorized();
+        if (!SevenZip.Available) return BadRequest(new { message = "Backups aren't available on this server (7-Zip isn't installed)." });
+        var result = await RestoreDrillService.RunForUserAsync(services, user.Id, notify: false);
+        if (result is null) return BadRequest(new { message = "There's no backup to check yet. Use Back up now first." });
+        await audit.LogAsync("BACKUP_CHECK", details: new { ok = result.Ok, backup = result.BackupFile });
+        return Ok(new { ok = result.Ok, message = result.Message, backup = result.BackupFile });
     }
 
     public record SettingsDto(List<string> IncludedSections);

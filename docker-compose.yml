@@ -89,6 +89,7 @@ services:
       Auth__RequireEmailVerification: ${REQUIRE_EMAIL_VERIFICATION:-true}
       # Address used for links in emails (defaults to the first FIDO2_ORIGIN)
       App__Url: ${APP_URL:-}
+      Admin__Emails: ${ADMIN_EMAILS:-}
       Auth__SessionDays: ${AUTH_SESSION_DAYS:-1}
       Auth__RememberMeDays: ${AUTH_REMEMBER_ME_DAYS:-60}
       # Single sign-on (optional, e.g. Authelia) — see .env.example

@@ -23,14 +23,14 @@ public class ForecastController(
 
     // watchedOnly: just checking, savings and cash (the Dashboard tile).
     [HttpGet]
-    public async Task<IActionResult> Get([FromQuery] int days = 30, [FromQuery] bool watchedOnly = false)
+    public async Task<IActionResult> Get([FromQuery] int days = 30, [FromQuery] bool watchedOnly = false, [FromQuery] bool includeEveryday = false)
     {
         var userId = GetUserId();
         if (userId is null) return Unauthorized();
         var user = await userManager.FindByIdAsync(userId);
         if (user is null) return Unauthorized();
 
-        var accounts = await forecast.ForUserAsync(user, days, watchedOnly ? CashFlowForecast.WatchedTypes : null);
+        var accounts = await forecast.ForUserAsync(user, days, watchedOnly ? CashFlowForecast.WatchedTypes : null, includeEveryday);
         return Ok(new { asOf = UserClock.Today(user), days = Math.Clamp(days, 1, 366), accounts });
     }
 
