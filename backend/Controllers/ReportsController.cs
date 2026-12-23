@@ -18,7 +18,8 @@ public class ReportsController(
     AppDbContext db,
     IEncryptionService encryption,
     UserManager<ApplicationUser> userManager,
-    ReportData reportData) : ControllerBase
+    ReportData reportData,
+    InvestmentPortfolio portfolio) : ControllerBase
 {
     private string? GetUserId() => User.FindFirstValue(ClaimTypes.NameIdentifier);
 
@@ -205,6 +206,165 @@ public class ReportsController(
         var total = items.Sum(r => r.amount);
 
         return Ok(new { total, count = items.Count, items });
+    }
+
+    // ── Tax year summary ──────────────────────────────────────────────────────
+    //
+    // For one calendar year: money in categories marked "Tax" (a line counts
+    // when its category or that category's parent is marked; split lines count
+    // under their own category), transactions with tags marked "Tax", and
+    // investment results (realized gains short/long term, dividends) from the
+    // investment ledger. Voided transactions are left out. A transaction can
+    // appear under a category and a tag — the sections are separate lists.
+
+    [HttpGet("tax")]
+    public async Task<IActionResult> Tax([FromQuery] int? year)
+    {
+        var user = await userManager.FindByIdAsync(GetUserId() ?? "");
+        if (user is null) return Unauthorized();
+        var dek = user.EncryptedDataKey;
+        var y = year ?? UserClock.Today(user).Year;
+        var from = new DateOnly(y, 1, 1);
+        var to = new DateOnly(y, 12, 31);
+        string Dn(string? c) => encryption.Decrypt(c, dek) ?? "";
+
+        var cats = await db.Categories.Where(c => c.UserId == user.Id).ToListAsync();
+        var byId = cats.ToDictionary(c => c.Id);
+        // The marked category a line counts under: its own if marked, else its parent's.
+        int? markedFor(int? catId)
+        {
+            if (catId is not int id || !byId.TryGetValue(id, out var c)) return null;
+            if (c.IsTaxRelated) return c.Id;
+            return c.ParentId is int p && byId.TryGetValue(p, out var parent) && parent.IsTaxRelated ? parent.Id : null;
+        }
+        string catLabel(int id) => byId[id].ParentId is int p && byId.TryGetValue(p, out var parent)
+            ? $"{Dn(parent.NameEncrypted)}: {Dn(byId[id].NameEncrypted)}" : Dn(byId[id].NameEncrypted);
+
+        var taxTags = await db.Tags.Where(t => t.UserId == user.Id && t.IsTaxRelated).ToListAsync();
+        var taxTagIds = taxTags.Select(t => t.Id).ToList();
+        var markedCatIds = cats.Where(c => c.IsTaxRelated).Select(c => c.Id).ToList();
+        var anyCat = cats.Where(c => markedCatIds.Contains(c.Id) || (c.ParentId is int p && markedCatIds.Contains(p))).Select(c => c.Id).ToList();
+
+        var txs = await db.Transactions
+            .Where(t => t.Account.UserId == user.Id && !t.IsVoided && t.Date >= from && t.Date <= to
+                && ((t.CategoryId != null && anyCat.Contains(t.CategoryId.Value))
+                    || t.Splits.Any(sp => sp.CategoryId != null && anyCat.Contains(sp.CategoryId.Value))
+                    || t.TransactionTags.Any(x => taxTagIds.Contains(x.TagId))))
+            .Include(t => t.Payee).Include(t => t.Account).Include(t => t.Splits).Include(t => t.TransactionTags)
+            .AsSplitQuery().OrderBy(t => t.Date).ThenBy(t => t.Id).ToListAsync();
+
+        object Item(Transaction t, decimal amount, string? memo = null) => new
+        {
+            id = t.Id, date = t.Date, accountId = t.AccountId, accountName = t.Account.Name,
+            payee = t.Payee is null ? null : Dn(t.Payee.NameEncrypted), memo = memo ?? encryption.Decrypt(t.MemoEncrypted, dek), amount,
+        };
+
+        var catLines = txs.SelectMany(t => t.Splits.Count > 0
+                ? t.Splits.Select(sp => (t, cat: markedFor(sp.CategoryId), amount: sp.Amount, memo: encryption.Decrypt(sp.MemoEncrypted, dek) ?? encryption.Decrypt(t.MemoEncrypted, dek)))
+                : [(t, cat: markedFor(t.CategoryId), amount: t.Amount, memo: encryption.Decrypt(t.MemoEncrypted, dek))])
+            .Where(x => x.cat is not null).ToList();
+        var categories = catLines.GroupBy(x => x.cat!.Value).Select(g => new
+        {
+            id = g.Key, name = catLabel(g.Key), total = g.Sum(x => x.amount), count = g.Count(),
+            items = g.Select(x => Item(x.t, x.amount, x.memo)).ToList(),
+        }).OrderBy(c => c.name, StringComparer.OrdinalIgnoreCase).ToList();
+
+        var tags = taxTags.Select(tag =>
+        {
+            var mine = txs.Where(t => t.TransactionTags.Any(x => x.TagId == tag.Id)).ToList();
+            return new { id = tag.Id, name = Dn(tag.NameEncrypted), total = mine.Sum(t => t.Amount), count = mine.Count, items = mine.Select(t => Item(t, t.Amount)).ToList() };
+        }).OrderBy(t => t.name, StringComparer.OrdinalIgnoreCase).ToList();
+
+        var data = await portfolio.LoadAsync(user);
+        var sales = data.Positions.Where(p => p.Ledger != null)
+            .SelectMany(p => p.Ledger!.Realized.Where(r => r.SoldOn.Year == y).Select(r => (p, r))).OrderBy(x => x.r.SoldOn).ToList();
+        var income = data.Positions.Where(p => p.Ledger != null)
+            .SelectMany(p => p.Ledger!.Income.Where(i => i.Date.Year == y).Select(i => (p, i))).OrderBy(x => x.i.Date).ToList();
+
+        return Ok(new
+        {
+            year = y,
+            markedCategories = markedCatIds.Count,
+            markedTags = taxTags.Count,
+            categories,
+            tags,
+            investments = new
+            {
+                shortTerm = Math.Round(sales.Where(x => !x.r.LongTerm).Sum(x => x.r.Gain), 2),
+                longTerm = Math.Round(sales.Where(x => x.r.LongTerm).Sum(x => x.r.Gain), 2),
+                proceeds = Math.Round(sales.Sum(x => x.r.Proceeds), 2),
+                cost = Math.Round(sales.Sum(x => x.r.Cost), 2),
+                dividends = Math.Round(income.Sum(x => x.i.Amount), 2),
+                sales = sales.Select(x => new { x.p.AccountName, x.p.Symbol, x.r.Acquired, x.r.SoldOn, x.r.Shares, x.r.Proceeds, x.r.Cost, x.r.Gain, x.r.LongTerm }),
+                dividendList = income.Select(x => new { x.p.AccountName, x.p.Symbol, x.i.Date, x.i.Amount, x.i.Reinvested }),
+            },
+        });
+    }
+
+    // ── Tags ──────────────────────────────────────────────────────────────────
+    //
+    // Totals per tag for a date range (default: this year so far), each with a
+    // breakdown by top-level category (split-aware: a split transaction's
+    // lines count under their own categories) and its transactions. Voided
+    // transactions are left out. Tagged transfers count under "Transfer".
+    // Transactions with several tags count under each of them.
+
+    [HttpGet("tags")]
+    public async Task<IActionResult> Tags([FromQuery] DateOnly? from, [FromQuery] DateOnly? to, [FromQuery] int? tagId)
+    {
+        var user = await userManager.FindByIdAsync(GetUserId() ?? "");
+        if (user is null) return Unauthorized();
+        var dek = user.EncryptedDataKey;
+        var today = UserClock.Today(user);
+        var dateFrom = from ?? new DateOnly(today.Year, 1, 1);
+        var dateTo = to ?? today;
+
+        var tags = await db.Tags.Where(t => t.UserId == user.Id && (tagId == null || t.Id == tagId)).ToListAsync();
+        var tagIds = tags.Select(t => t.Id).ToList();
+        var txs = await db.Transactions
+            .Where(t => t.Account.UserId == user.Id && !t.IsVoided && t.Date >= dateFrom && t.Date <= dateTo
+                && t.TransactionTags.Any(x => tagIds.Contains(x.TagId)))
+            .Include(t => t.Payee).Include(t => t.Account)
+            .Include(t => t.Category).ThenInclude(c => c!.Parent)
+            .Include(t => t.Splits).ThenInclude(sp => sp.Category).ThenInclude(c => c!.Parent)
+            .Include(t => t.TransactionTags)
+            .AsSplitQuery()
+            .OrderByDescending(t => t.Date).ToListAsync();
+
+        string topName(Category? c) => c is null ? "Uncategorized" : encryption.Decrypt((c.Parent ?? c).NameEncrypted, dek) ?? "";
+        IEnumerable<(string cat, decimal amount)> lines(Transaction t) =>
+            t.TransferTransactionId != null ? [("Transfer", t.Amount)]
+            : t.Splits.Count > 0 ? t.Splits.Select(sp => (topName(sp.Category), sp.Amount))
+            : [(topName(t.Category), t.Amount)];
+
+        var result = tags.Select(tag =>
+        {
+            var mine = txs.Where(t => t.TransactionTags.Any(x => x.TagId == tag.Id)).ToList();
+            var byCat = mine.SelectMany(lines).GroupBy(l => l.cat)
+                .Select(g => new { category = g.Key, amount = g.Sum(l => l.amount) })
+                .OrderBy(g => g.amount).ToList();
+            return new
+            {
+                id = tag.Id,
+                name = encryption.Decrypt(tag.NameEncrypted, dek) ?? "",
+                isTaxRelated = tag.IsTaxRelated,
+                moneyIn = mine.Where(t => t.Amount > 0).Sum(t => t.Amount),
+                moneyOut = mine.Where(t => t.Amount < 0).Sum(t => t.Amount),
+                net = mine.Sum(t => t.Amount),
+                count = mine.Count,
+                byCategory = byCat,
+                transactions = tagId == null ? null : mine.Select(t => new
+                {
+                    id = t.Id, date = t.Date, accountId = t.AccountId, accountName = t.Account.Name,
+                    payee = t.Payee is null ? null : encryption.Decrypt(t.Payee.NameEncrypted, dek),
+                    category = string.Join(", ", lines(t).Select(l => l.cat).Distinct()),
+                    memo = encryption.Decrypt(t.MemoEncrypted, dek),
+                    amount = t.Amount,
+                }).ToList(),
+            };
+        }).OrderBy(t => t.name, StringComparer.OrdinalIgnoreCase).ToList();
+
+        return Ok(new { from = dateFrom, to = dateTo, tags = result });
     }
 
     // ── Spending trends ───────────────────────────────────────────────────────

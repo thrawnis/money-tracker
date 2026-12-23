@@ -10,6 +10,8 @@ import CategoryAutocomplete from './CategoryAutocomplete';
 import { flattenCategories } from '../utils/categories';
 import { confirmDialog } from '../utils/dialogs';
 import { matchesWildcard } from '../utils/wildcard';
+import TagInput from './TagInput';
+import { getTags, createTag, type Tag } from '../api/tags';
 
 export interface SplitInput {
   categoryId?: number;
@@ -23,7 +25,7 @@ interface Props {
   initial?: Partial<Transaction>;
   initialPayeeName?: string;
   initialCategoryLabel?: string;
-  onSave: (data: Omit<Transaction, 'id' | 'accountId' | 'createdAt' | 'updatedAt' | 'splits' | 'isVoided'> & { targetAccountId?: number; transferDestAccountId?: number; splits?: SplitInput[]; splitWithPeople?: boolean }) => Promise<void>;
+  onSave: (data: Omit<Transaction, 'id' | 'accountId' | 'createdAt' | 'updatedAt' | 'splits' | 'isVoided'> & { targetAccountId?: number; transferDestAccountId?: number; splits?: SplitInput[]; splitWithPeople?: boolean; tagIds?: number[] }) => Promise<void>;
   /** Offer "Split with people (IOU) after saving" on a new, non-transfer transaction. */
   offerIouSplit?: boolean;
   onCancel: () => void;
@@ -250,6 +252,8 @@ export default function TransactionForm({ accountId: _accountId, accounts, initi
   const [payeeInput, setPayeeInput] = useState(initialPayeeName ?? initial?.payee?.name ?? '');
   const [payeeId, setPayeeId] = useState<number | undefined>(initialPayeeName ? undefined : initial?.payeeId);
   const [memo, setMemo] = useState(initial?.memo ?? '');
+  const [tagNames, setTagNames] = useState<string[]>(() => (initial?.tags ?? []).map(t => t.name));
+  const [allTags, setAllTags] = useState<Tag[]>([]);
   const [amount, setAmount] = useState(initial?.amount?.toString() ?? '');
   // Expense/Income toggle: lets the user type plain positive numbers and
   // have the correct sign applied automatically. Defaults to Expense for a
@@ -309,7 +313,7 @@ export default function TransactionForm({ accountId: _accountId, accounts, initi
   const isDirty = formBaseline !== null && JSON.stringify({
     date, payeeInput, payeeId, memo, amount, postDate, amountMode,
     categoryInput, isTransfer, transferDestAccountId, entryAccountId,
-    isSplit, splits: splitSnapshot(),
+    isSplit, splits: splitSnapshot(), tagNames,
   }) !== formBaseline;
   useUnsavedChanges(isDirty);
 
@@ -318,6 +322,8 @@ export default function TransactionForm({ accountId: _accountId, accounts, initi
     return () => onDirtyChange?.(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isDirty]);
+
+  useEffect(() => { getTags().then(setAllTags).catch(() => {}); }, []);
 
   useEffect(() => {
     Promise.all([getCategories(), getPayees()]).then(([cats, pays]) => {
@@ -346,6 +352,7 @@ export default function TransactionForm({ accountId: _accountId, accounts, initi
         date, payeeInput, payeeId, memo, amount, postDate, amountMode,
         categoryInput: resolvedCategoryInput, isTransfer, transferDestAccountId, entryAccountId,
         isSplit, splits: resolvedSplitRows.map(r => ({ categoryInput: r.categoryInput, amount: r.amount, memo: r.memo })),
+        tagNames,
       }));
     }).catch(console.error);
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -548,6 +555,16 @@ export default function TransactionForm({ accountId: _accountId, accounts, initi
         }
       }
 
+      // Tags: existing ones by name (any case), new ones created now.
+      const tagIds: number[] = [];
+      for (const name of tagNames) {
+        const existing = allTags.find(t => t.name.toLowerCase() === name.toLowerCase());
+        if (existing) { tagIds.push(existing.id); continue; }
+        const created = await createTag(name);
+        setAllTags(prev => [...prev, created]);
+        tagIds.push(created.id);
+      }
+
       await onSave({
         date,
         postDate: showPostDate && postDate ? postDate : undefined,
@@ -563,6 +580,7 @@ export default function TransactionForm({ accountId: _accountId, accounts, initi
         transferDestAccountId: isTransfer ? transferDestAccountId : undefined,
         splits: resolvedSplits,
         splitWithPeople: splitWithPeople && !isTransfer && !initial?.id ? true : undefined,
+        tagIds,
       });
     } catch (err) {
       const msg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
@@ -773,6 +791,13 @@ export default function TransactionForm({ accountId: _accountId, accounts, initi
             onChange={e => setMemo(e.target.value)}
             tabIndex={5}
           />
+        </div>
+      </div>
+
+      <div className={styles.row}>
+        <div className={styles.field} style={{ flex: 1 }}>
+          <label className={styles.label}>Tags</label>
+          <TagInput value={tagNames} onChange={setTagNames} allTags={allTags} tabIndex={5} />
         </div>
       </div>
 

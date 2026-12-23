@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { getCategories, createCategory, updateCategory, deleteCategory } from '../api/categories';
+import { getCategories, createCategory, updateCategory, deleteCategory, setCategoryTaxRelated } from '../api/categories';
+import TagsManager from '../components/TagsManager';
 import { usePageTitle } from '../hooks/usePageTitle';
 import InfoIcon from '../components/InfoIcon';
 import type { Category } from '../types';
@@ -20,6 +21,16 @@ function fmt(d?: string) {
   return new Date(d + 'T00:00:00').toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric' });
 }
 
+const TAX_INFO = 'Tick "Tax" for categories that matter at tax time (charitable gifts, medical, business expenses…). They\'re totalled on the Tax report.';
+
+function TaxToggle({ item, onChange }: { item: Category; onChange: (on: boolean) => void }) {
+  return (
+    <label className={styles.taxToggle} title="Count on the year-end tax report">
+      <input type="checkbox" checked={!!item.isTaxRelated} onChange={e => onChange(e.target.checked)} /> Tax
+    </label>
+  );
+}
+
 function Stats({ item }: { item: Category }) {
   if (!item.transactionCount) return null;
   return (
@@ -32,7 +43,7 @@ function Stats({ item }: { item: Category }) {
 }
 
 export default function Categories() {
-  usePageTitle('Categories');
+  usePageTitle('Money Tracker');
   const navigate = useNavigate();
   const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
@@ -154,6 +165,13 @@ export default function Categories() {
   const otherParents = (currentParentId: number) =>
     categories.filter(c => c.id !== currentParentId);
 
+  const toggleTax = async (id: number, on: boolean) => {
+    const set = (list: Category[]): Category[] => list.map(c => c.id === id ? { ...c, isTaxRelated: on } : { ...c, subCategories: c.subCategories ? set(c.subCategories) : c.subCategories });
+    setCategories(prev => set(prev));
+    try { await setCategoryTaxRelated(id, on); }
+    catch (err) { setError(apiMsg(err, 'Failed to update the category.')); load(); }
+  };
+
   if (loading) return <div className={styles.page}><p className={styles.loading}>Loading…</p></div>;
 
   return (
@@ -171,6 +189,7 @@ export default function Categories() {
         <span>First Transaction<InfoIcon text={FIRST_TX_INFO} /></span>
         <span>Last Transaction<InfoIcon text={LAST_TX_INFO} /></span>
         <span># Transactions<InfoIcon text={COUNT_INFO} /></span>
+        <span>Tax<InfoIcon text={TAX_INFO} /></span>
       </div>
 
       {addingCat && (
@@ -217,6 +236,7 @@ export default function Categories() {
                   >{cat.name}</span>
                   <Stats item={cat} />
                   <div className={styles.rowActions}>
+                    <TaxToggle item={cat} onChange={on => toggleTax(cat.id, on)} />
                     <button className={styles.btnSm} onClick={() => { setRenamingId(cat.id); setRenameValue(cat.name); }}>Rename</button>
                     <button className={styles.btnSmAdd} onClick={() => { setAddingSubFor(cat.id); setNewSubName(''); }}>+ Sub</button>
                     <button className={styles.btnSmDelete} onClick={() => handleDelete(cat.id, cat.name)}>Delete</button>
@@ -265,6 +285,7 @@ export default function Categories() {
                     >{cat.name}: {sub.name}</span>
                     <Stats item={sub} />
                     <div className={styles.rowActions}>
+                      <TaxToggle item={sub} onChange={on => toggleTax(sub.id, on)} />
                       <button className={styles.btnSm} onClick={() => { setRenamingId(sub.id); setRenameValue(sub.name); }}>Rename</button>
                       <button className={styles.btnSm} onClick={() => { setMovingId(sub.id); setMoveTarget(''); }}>Move</button>
                       <button className={styles.btnSmDelete} onClick={() => handleDelete(sub.id, `${cat.name}: ${sub.name}`)}>Delete</button>
@@ -293,6 +314,8 @@ export default function Categories() {
           </div>
         ))}
       </div>
+
+      <TagsManager />
     </div>
   );
 }

@@ -1,0 +1,18 @@
+.box {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+  min-height: 34px; padding: 3px 6px;
+  border: 1px solid var(--c-c8d8e8); border-radius: 4px; background: var(--c-ffffff);
+  box-sizing: border-box;
+}
+.box:focus-within { outline: 2px solid var(--c-336699); outline-offset: -1px; }
+.chip {
+  display: inline-flex; align-items: center; gap: 2px;
+  padding: 2px 4px 2px 8px; border-radius: 12px;
+  background: var(--c-e6f0fa, #e6f0fa); color: var(--c-1a5c99, #1a5c99);
+  font-size: 12.5px; line-height: 1.4;
+}
+.remove {
+  border: none; background: transparent; color: inherit; cursor: pointer;
+  font-size: 15px; line-height: 1; padding: 0 4px;
+}
+.input { flex: 1; min-width: 110px; border: none; outline: none; background: transparent; font: inherit; color: inherit; padding: 4px 2px; }

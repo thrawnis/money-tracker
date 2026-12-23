@@ -374,3 +374,5 @@
   .sidebarSection:first-child { flex: 1 0 auto; }
   .sidebarSection:last-child { border-right: none; }
 }
+
+.btnLinkish { border: none; background: none; padding: 0; color: var(--c-1a5c99); cursor: pointer; font: inherit; text-align: left; text-decoration: underline; }

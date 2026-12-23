@@ -91,6 +91,7 @@ public class Transaction
     public string? LoanChargeKind { get; set; }
 
     public ICollection<TransactionSplit> Splits { get; set; } = [];
+    public ICollection<TransactionTag> TransactionTags { get; set; } = [];
 
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;

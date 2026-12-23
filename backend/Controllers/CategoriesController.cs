@@ -40,13 +40,31 @@ public class CategoriesController(
         id         = c.Id,
         name       = encryption.Decrypt(c.NameEncrypted, dek),
         parentId   = c.ParentId,
+        isTaxRelated = c.IsTaxRelated,
         subCategories = c.SubCategories.Select(s => new
         {
             id       = s.Id,
             name     = encryption.Decrypt(s.NameEncrypted, dek),
             parentId = s.ParentId,
+            isTaxRelated = s.IsTaxRelated,
         }),
     };
+
+    public record TaxFlagDto(bool IsTaxRelated);
+
+    /// <summary>Marks a category as counted on the year-end tax report.</summary>
+    [HttpPatch("{id}/tax")]
+    public async Task<IActionResult> SetTaxRelated(int id, TaxFlagDto dto)
+    {
+        var userId = GetUserId();
+        if (userId is null) return Unauthorized();
+        var cat = await db.Categories.FirstOrDefaultAsync(c => c.Id == id && c.UserId == userId);
+        if (cat is null) return NotFound();
+        cat.IsTaxRelated = dto.IsTaxRelated;
+        await db.SaveChangesAsync();
+        await audit.LogAsync("UPDATE", "Category", id, new { isTaxRelated = dto.IsTaxRelated });
+        return NoContent();
+    }
 
     [HttpGet]
     public async Task<IActionResult> GetAll()
@@ -98,6 +116,7 @@ public class CategoriesController(
             {
                 id               = c.Id,
                 name             = encryption.Decrypt(c.NameEncrypted, user.EncryptedDataKey),
+                isTaxRelated     = c.IsTaxRelated,
                 firstUsed        = FirstOf(c.Id),
                 lastUsed         = LastOf(c.Id),
                 transactionCount = CountOf(c.Id),
@@ -105,6 +124,7 @@ public class CategoriesController(
                     .Select(s => new
                     {
                         id               = s.Id,
+                        isTaxRelated     = s.IsTaxRelated,
                         name             = encryption.Decrypt(s.NameEncrypted, user.EncryptedDataKey),
                         parentId         = s.ParentId,
                         firstUsed        = FirstOf(s.Id),

@@ -22,6 +22,9 @@ import { getPayees } from '../api/payees';
 import type { Account, Category, Payee } from '../types';
 import styles from './Reports.module.css';
 import { saveFile } from '../utils/download';
+import TagsReport from '../components/TagsReport';
+import TaxReport from '../components/TaxReport';
+import SubscriptionsReport from '../components/SubscriptionsReport';
 
 function formatCurrency(n: number) {
   return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(n);
@@ -62,7 +65,7 @@ function exportCsv(headers: string[], rows: (string | number)[][], filename: str
 type ReportType = 'monthly' | 'category';
 
 export default function Reports() {
-  usePageTitle('Reports');
+  usePageTitle('Money Tracker');
   // The selected report lives in the address (?report=monthly | category |
   // balances | trends | forecast | saved-<id>), so a refresh, the back button
   // or a bookmark comes back to it.
@@ -71,9 +74,10 @@ export default function Reports() {
   const [reportType, setReportType] = useState<ReportType>(initialReport === 'category' ? 'category' : 'monthly');
   // The self-contained reports (own controls, not saveable), shown in place of
   // the parameterized ones.
-  type SpecialReport = 'balances' | 'trends' | 'forecast' | null;
+  type SpecialReport = 'balances' | 'trends' | 'forecast' | 'tags' | 'tax' | 'subscriptions' | null;
+  const SPECIALS = ['balances', 'trends', 'forecast', 'tags', 'tax', 'subscriptions'];
   const [special, setSpecial] = useState<SpecialReport>(() =>
-    initialReport === 'balances' || initialReport === 'trends' || initialReport === 'forecast' ? initialReport : null);
+    SPECIALS.includes(initialReport) ? initialReport as SpecialReport : null);
   // Until saved reports have loaded, a ?report=saved-<id> can't be applied, so
   // the address isn't rewritten before then.
   const [savedLoaded, setSavedLoaded] = useState(false);
@@ -306,6 +310,24 @@ export default function Reports() {
             >
               🔮 Cash-Flow Forecast
             </button>
+            <button
+              className={`${styles.listItem} ${special === 'tags' ? styles.listItemActive : ''}`}
+              onClick={() => { setSpecial('tags'); setActiveSavedId(null); }}
+            >
+              🔖 Tags
+            </button>
+            <button
+              className={`${styles.listItem} ${special === 'tax' ? styles.listItemActive : ''}`}
+              onClick={() => { setSpecial('tax'); setActiveSavedId(null); }}
+            >
+              🧾 Tax Year Summary
+            </button>
+            <button
+              className={`${styles.listItem} ${special === 'subscriptions' ? styles.listItemActive : ''}`}
+              onClick={() => { setSpecial('subscriptions'); setActiveSavedId(null); }}
+            >
+              🔁 Subscriptions
+            </button>
           </div>
 
           {savedReports.length > 0 && (
@@ -324,7 +346,22 @@ export default function Reports() {
         </div>
 
         {/* ── Main content ── */}
-        {special === 'forecast' ? (
+        {special === 'tags' ? (
+          <div className={styles.main}>
+            <div className={styles.mainHeader}><h2 className={styles.pageTitle}>Tags</h2></div>
+            <TagsReport />
+          </div>
+        ) : special === 'tax' ? (
+          <div className={styles.main}>
+            <div className={styles.mainHeader}><h2 className={styles.pageTitle}>Tax Year Summary</h2></div>
+            <TaxReport />
+          </div>
+        ) : special === 'subscriptions' ? (
+          <div className={styles.main}>
+            <div className={styles.mainHeader}><h2 className={styles.pageTitle}>Subscriptions</h2></div>
+            <SubscriptionsReport />
+          </div>
+        ) : special === 'forecast' ? (
           <div className={styles.main}>
             <div className={styles.mainHeader}>
               <h2 className={styles.pageTitle}>Cash-Flow Forecast</h2>

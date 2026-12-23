@@ -65,6 +65,8 @@ export interface Transaction {
   // (posted when due, or pre-created ahead of time via the auto-create
   // preference) — shows the recurring (↻) icon in the register.
   scheduledTransactionId?: number;
+  /** Labels that cut across categories (see Tags). */
+  tags?: { id: number; name: string }[];
   /** "interest" / "escrow": a charge added automatically to a loan for a payment. */
   loanChargeKind?: 'interest' | 'escrow' | null;
   /** What the file / bank said when it was imported (null for hand-entered transactions). */
@@ -93,6 +95,8 @@ export interface Category {
   name: string;
   parentId?: number;
   subCategories?: Category[];
+  /** Counted on the year-end tax report. */
+  isTaxRelated?: boolean;
   firstUsed?: string;
   lastUsed?: string;
   transactionCount?: number;

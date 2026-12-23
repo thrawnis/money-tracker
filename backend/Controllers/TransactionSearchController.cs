@@ -24,6 +24,7 @@ public class TransactionSearchController(
     public async Task<IActionResult> Search(
         [FromQuery] int?    categoryId,
         [FromQuery] int?    payeeId,
+        [FromQuery] int?    tagId,
         [FromQuery] string? payeeName,
         [FromQuery] string? memo,
         [FromQuery] DateOnly? from,
@@ -56,6 +57,8 @@ public class TransactionSearchController(
                 t.Splits.Any(s => s.CategoryId == categoryId.Value || s.Category!.ParentId == categoryId.Value));
         if (payeeId.HasValue)
             query = query.Where(t => t.PayeeId == payeeId.Value);
+        if (tagId.HasValue)
+            query = query.Where(t => t.TransactionTags.Any(x => x.TagId == tagId.Value));
         if (from.HasValue) query = query.Where(t => t.Date >= from.Value);
         if (to.HasValue)   query = query.Where(t => t.Date <= to.Value);
         // Matches DashboardController's definition exactly, since this filter's

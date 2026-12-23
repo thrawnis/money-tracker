@@ -610,6 +610,9 @@ namespace MoneyTracker.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
+                    b.Property<bool>("IsTaxRelated")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("NameEncrypted")
                         .IsRequired()
                         .HasColumnType("text");
@@ -762,6 +765,34 @@ namespace MoneyTracker.Migrations
                     b.HasIndex("UserId");
 
                     b.ToTable("ExportTokens");
+                });
+
+            modelBuilder.Entity("MoneyTracker.Models.HiddenSubscription", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("PayeeId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PayeeId");
+
+                    b.HasIndex("UserId", "PayeeId")
+                        .IsUnique();
+
+                    b.ToTable("HiddenSubscriptions");
                 });
 
             modelBuilder.Entity("MoneyTracker.Models.HoldingSnapshot", b =>
@@ -1833,6 +1864,35 @@ namespace MoneyTracker.Migrations
                     b.ToTable("SimpleFinSkippedTransactions");
                 });
 
+            modelBuilder.Entity("MoneyTracker.Models.Tag", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("IsTaxRelated")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("NameEncrypted")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("Tags");
+                });
+
             modelBuilder.Entity("MoneyTracker.Models.Transaction", b =>
                 {
                     b.Property<int>("Id")
@@ -1962,6 +2022,21 @@ namespace MoneyTracker.Migrations
                     b.HasIndex("TransactionId");
 
                     b.ToTable("TransactionSplits");
+                });
+
+            modelBuilder.Entity("MoneyTracker.Models.TransactionTag", b =>
+                {
+                    b.Property<int>("TransactionId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("TagId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("TransactionId", "TagId");
+
+                    b.HasIndex("TagId");
+
+                    b.ToTable("TransactionTags");
                 });
 
             modelBuilder.Entity("MoneyTracker.Models.UserExternalLogin", b =>
@@ -2228,6 +2303,25 @@ namespace MoneyTracker.Migrations
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("MoneyTracker.Models.HiddenSubscription", b =>
+                {
+                    b.HasOne("MoneyTracker.Models.Payee", "Payee")
+                        .WithMany()
+                        .HasForeignKey("PayeeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("MoneyTracker.Models.ApplicationUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Payee");
 
                     b.Navigation("User");
                 });
@@ -2601,6 +2695,17 @@ namespace MoneyTracker.Migrations
                     b.Navigation("SimpleFinAccount");
                 });
 
+            modelBuilder.Entity("MoneyTracker.Models.Tag", b =>
+                {
+                    b.HasOne("MoneyTracker.Models.ApplicationUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("MoneyTracker.Models.Transaction", b =>
                 {
                     b.HasOne("MoneyTracker.Models.Account", "Account")
@@ -2652,6 +2757,25 @@ namespace MoneyTracker.Migrations
                         .IsRequired();
 
                     b.Navigation("Category");
+
+                    b.Navigation("Transaction");
+                });
+
+            modelBuilder.Entity("MoneyTracker.Models.TransactionTag", b =>
+                {
+                    b.HasOne("MoneyTracker.Models.Tag", "Tag")
+                        .WithMany("TransactionTags")
+                        .HasForeignKey("TagId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("MoneyTracker.Models.Transaction", "Transaction")
+                        .WithMany("TransactionTags")
+                        .HasForeignKey("TransactionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Tag");
 
                     b.Navigation("Transaction");
                 });
@@ -2732,9 +2856,16 @@ namespace MoneyTracker.Migrations
                     b.Navigation("Accounts");
                 });
 
+            modelBuilder.Entity("MoneyTracker.Models.Tag", b =>
+                {
+                    b.Navigation("TransactionTags");
+                });
+
             modelBuilder.Entity("MoneyTracker.Models.Transaction", b =>
                 {
                     b.Navigation("Splits");
+
+                    b.Navigation("TransactionTags");
                 });
 #pragma warning restore 612, 618
         }

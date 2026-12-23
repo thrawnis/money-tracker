@@ -14,8 +14,8 @@ namespace MoneyTracker.Services;
 public static class BackupSections
 {
     public const string Accounts = "accounts";       // accounts, their transactions, loan details, value history
-    public const string Categories = "categories";
-    public const string Payees = "payees";           // payees and payee mapping rules
+    public const string Categories = "categories";   // categories and tags (with their tax-report marks)
+    public const string Payees = "payees";           // payees, payee mapping rules, payees hidden from Subscriptions
     public const string Bills = "bills";             // bills & reminders
     public const string Ious = "ious";
     public const string Reports = "reports";         // saved reports
@@ -25,7 +25,7 @@ public static class BackupSections
 
     public static string Label(string s) => s switch
     {
-        Accounts => "Accounts & transactions", Categories => "Categories", Payees => "Payees & mapping rules",
+        Accounts => "Accounts & transactions", Categories => "Categories & tags", Payees => "Payees & mapping rules",
         Bills => "Bills & reminders", Ious => "IOUs", Reports => "Saved reports", Preferences => "Settings & preferences",
         _ => s,
     };
@@ -42,8 +42,12 @@ public record BackupSnapshot
 
     public List<BInstitution> Institutions { get; init; } = [];
     public List<BCategory> Categories { get; init; } = [];
+    /// <summary>Tags (labels across categories). Absent in older backups.</summary>
+    public List<BTag> Tags { get; init; } = [];
     public List<BPayee> Payees { get; init; } = [];
     public List<BRule> Rules { get; init; } = [];
+    /// <summary>Backup payee ids marked "Not a subscription". Absent in older backups.</summary>
+    public List<int> HiddenSubscriptionPayeeIds { get; init; } = [];
     public List<BAccount> Accounts { get; init; } = [];
     public List<BTransaction> Transactions { get; init; } = [];
     /// <summary>Investment trades (buys, sells, dividends…) and their chosen lots. Absent in older backups.</summary>
@@ -67,6 +71,7 @@ public record BackupSnapshot
         ["iouAllocations"] = Ious.Allocations.Count, ["reports"] = Reports.Count,
         ["valueHistory"] = Accounts.Sum(a => a.ValueHistory.Count), ["loans"] = Accounts.Count(a => a.Loan is not null),
         ["investmentTrades"] = InvestmentTrades.Count, ["holdings"] = Holdings.Count, ["checkpoints"] = Checkpoints.Count,
+        ["tags"] = Tags.Count, ["hiddenSubscriptions"] = HiddenSubscriptionPayeeIds.Count, ["transactionTags"] = Transactions.Sum(t => t.TagIds?.Count ?? 0),
     };
 }
 
@@ -77,7 +82,8 @@ public record BInvestmentTrade(int Id, int AccountId, DateOnly Date, InvestmentT
     string? ImportKey, DateTime CreatedAt, List<BLotPick> LotPicks);
 public record BHolding(int AccountId, DateOnly Date, string Key, string? Symbol, string? Description,
     decimal? Shares, decimal? MarketValue, decimal? CostBasis);
-public record BCategory(int Id, int? ParentId, string Name);
+public record BCategory(int Id, int? ParentId, string Name, bool IsTaxRelated = false);
+public record BTag(int Id, string Name, bool IsTaxRelated);
 public record BPayee(int Id, string Name, int? DefaultCategoryId, bool BlockAutoDefaultCategory);
 public record BRule(string Pattern, bool IsRegex, int TargetPayeeId);
 public record BValue(DateOnly Date, decimal Balance);
@@ -91,7 +97,9 @@ public record BTransaction(int Id, int AccountId, DateOnly Date, DateOnly? PostD
     string? Memo, decimal Amount, TransactionStatus Status, bool IsVoided, int? TransferTransactionId, int? TransferAccountId,
     int? ScheduledTransactionId, List<BSplit> Splits, BImported? Imported, DateTime CreatedAt, DateTime UpdatedAt,
     /// <summary>Flag for review cleared (reconciliation); absent in older backups.</summary>
-    bool CheckpointReviewed = false);
+    bool CheckpointReviewed = false,
+    /// <summary>Backup tag ids on this transaction; absent in older backups.</summary>
+    List<int>? TagIds = null);
 public record BCheckpoint(int AccountId, DateOnly Date, decimal StatementBalance, bool MarkedReconciled, string? Notes, DateTime CreatedAt);
 public record BBill(int Id, string Name, int AccountId, int? PayeeId, int? CategoryId, int? TransferAccountId, string? Memo, decimal Amount,
     int FrequencyInterval, FrequencyUnit FrequencyUnit, DateOnly NextDueDate, int? DaysOfWeekMask, int ReminderDays,
@@ -137,11 +145,17 @@ public class BackupSnapshotBuilder(AppDbContext db, IEncryptionService encryptio
         var snap = new BackupSnapshot
         {
             CreatedAt = DateTime.UtcNow, UserId = uid, Kind = kind, Sections = want,
-            Categories = categories.Select(c => new BCategory(c.Id, c.ParentId, D(c.NameEncrypted) ?? "")).ToList(),
+            Categories = categories.Select(c => new BCategory(c.Id, c.ParentId, D(c.NameEncrypted) ?? "", c.IsTaxRelated)).ToList(),
+            // Tags are always included too: transactions refer to them by name.
+            Tags = (await db.Tags.AsNoTracking().Where(t => t.UserId == uid).OrderBy(t => t.Id).ToListAsync())
+                .Select(t => new BTag(t.Id, D(t.NameEncrypted) ?? "", t.IsTaxRelated)).ToList(),
             Payees = payees.Select(p => new BPayee(p.Id, D(p.NameEncrypted) ?? "", p.DefaultCategoryId, p.BlockAutoDefaultCategory)).ToList(),
             Rules = Has(BackupSections.Payees)
                 ? (await db.PayeeMappingRules.AsNoTracking().Where(r => r.UserId == uid).OrderBy(r => r.Id).ToListAsync())
                     .Select(r => new BRule(D(r.PatternEncrypted) ?? "", r.IsRegex, r.TargetPayeeId)).ToList()
+                : [],
+            HiddenSubscriptionPayeeIds = Has(BackupSections.Payees)
+                ? await db.HiddenSubscriptions.AsNoTracking().Where(h => h.UserId == uid).OrderBy(h => h.PayeeId).Select(h => h.PayeeId).ToListAsync()
                 : [],
         };
 
@@ -162,7 +176,7 @@ public class BackupSnapshotBuilder(AppDbContext db, IEncryptionService encryptio
                     : null,
                 values.GetValueOrDefault(a.Id) ?? [])));
             // Loan interest/escrow charges are left out: they're worked out again from the payments (LoanService).
-            var txs = await db.Transactions.AsNoTracking().Include(t => t.Splits)
+            var txs = await db.Transactions.AsNoTracking().Include(t => t.Splits).Include(t => t.TransactionTags).AsSplitQuery()
                 .Where(t => ids.Contains(t.AccountId) && t.LoanChargeForTransactionId == null).OrderBy(t => t.Id).ToListAsync();
             snap.Transactions.AddRange(txs.Select(t => new BTransaction(t.Id, t.AccountId, t.Date, t.PostDate, D(t.CheckNumberEncrypted),
                 t.PayeeId, t.CategoryId, D(t.MemoEncrypted), t.Amount, t.Status, t.IsVoided, t.TransferTransactionId, t.TransferAccountId,
@@ -170,7 +184,8 @@ public class BackupSnapshotBuilder(AppDbContext db, IEncryptionService encryptio
                 t.Splits.OrderBy(s => s.Id).Select(s => new BSplit(s.CategoryId, s.Amount, D(s.MemoEncrypted))).ToList(),
                 t.ImportedAt is null ? null : new BImported(D(t.ImportedPayeeEncrypted), D(t.ImportedMemoEncrypted), t.ImportedDate,
                     t.ImportedAmount, t.ImportExternalId, D(t.ImportSourceEncrypted), t.ImportedAt),
-                t.CreatedAt, t.UpdatedAt, t.CheckpointReviewed)));
+                t.CreatedAt, t.UpdatedAt, t.CheckpointReviewed,
+                t.TransactionTags.Count == 0 ? null : t.TransactionTags.Select(x => x.TagId).OrderBy(x => x).ToList())));
             snap.Checkpoints.AddRange((await db.AccountCheckpoints.AsNoTracking().Where(c => c.UserId == uid && ids.Contains(c.AccountId)).OrderBy(c => c.Id).ToListAsync())
                 .Select(c => new BCheckpoint(c.AccountId, c.Date, c.StatementBalance, c.MarkedReconciled, D(c.NotesEncrypted), c.CreatedAt)));
             var trades = await db.InvestmentTrades.AsNoTracking().Include(t => t.LotPicks)

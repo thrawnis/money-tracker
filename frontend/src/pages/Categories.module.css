@@ -266,3 +266,5 @@
   .stats { order: 3; width: 100%; flex-wrap: wrap; white-space: normal; margin-right: 0; }
   .statsLegend { flex-wrap: wrap; gap: 4px 14px; }
 }
+
+.taxToggle { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; color: var(--c-555555, #555); margin-right: 6px; cursor: pointer; white-space: nowrap; }

@@ -24,6 +24,7 @@ export interface SearchResult {
 export interface SearchParams {
   categoryId?: number;
   payeeId?: number;
+  tagId?: number;
   from?: string;
   to?: string;
   accountIds?: number[];

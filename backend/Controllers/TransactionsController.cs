@@ -91,7 +91,24 @@ public class TransactionsController(
                 return "Split amounts must add up to the transaction total.";
         }
 
+        if (dto.TagIds is { Count: > 0 })
+        {
+            var ids = dto.TagIds.Distinct().ToList();
+            if (await db.Tags.CountAsync(t => ids.Contains(t.Id) && t.UserId == userId) != ids.Count)
+                return "Tag not found.";
+        }
+
         return null;
+    }
+
+    /// <summary>Replaces a transaction's tags (call inside the save's DB transaction; ids already validated).</summary>
+    private async Task ReplaceTagsAsync(int transactionId, List<int>? tagIds)
+    {
+        if (tagIds is null) return;
+        var existing = await db.TransactionTags.Where(x => x.TransactionId == transactionId).ToListAsync();
+        db.TransactionTags.RemoveRange(existing);
+        foreach (var tagId in tagIds.Distinct())
+            db.TransactionTags.Add(new TransactionTag { TransactionId = transactionId, TagId = tagId });
     }
 
     private object MapTransaction(Transaction tx, string dek, decimal? runningBalance = null, bool needsReview = false) => new
@@ -117,6 +134,10 @@ public class TransactionsController(
             parentId = tx.Category.ParentId,
         },
         memo                  = encryption.Decrypt(tx.MemoEncrypted, dek),
+        tags                  = tx.TransactionTags
+            .Where(tt => tt.Tag is not null)
+            .Select(tt => new { id = tt.TagId, name = encryption.Decrypt(tt.Tag.NameEncrypted, dek) })
+            .OrderBy(t => t.name, StringComparer.OrdinalIgnoreCase).ToList(),
         amount                = tx.Amount,
         status                = tx.Status,
         isVoided              = tx.IsVoided,
@@ -164,6 +185,7 @@ public class TransactionsController(
         [FromQuery] int?       payeeId,
         [FromQuery] string?    payeeName,     // wildcard: * and ? supported
         [FromQuery] int?       categoryId,    // matches category or any child subcategory
+        [FromQuery] int?       tagId,
         [FromQuery] string?    memo,          // wildcard
         [FromQuery] string?    checkNumber,   // wildcard
         [FromQuery] bool?      uncategorized, // true = no category assigned
@@ -192,7 +214,11 @@ public class TransactionsController(
             .Include(t => t.Payee)
             .Include(t => t.Category)
             .Include(t => t.Splits).ThenInclude(s => s.Category)
+            .Include(t => t.TransactionTags).ThenInclude(tt => tt.Tag)
+            .AsSplitQuery()
             .AsQueryable();
+
+        if (tagId.HasValue) query = query.Where(t => t.TransactionTags.Any(x => x.TagId == tagId.Value));
 
         if (from.HasValue)        query = query.Where(t => t.Date >= from.Value);
         if (to.HasValue)          query = query.Where(t => t.Date <= to.Value);
@@ -379,6 +405,7 @@ public class TransactionsController(
             .Include(t => t.Payee)
             .Include(t => t.Category)
             .Include(t => t.Splits).ThenInclude(s => s.Category)
+            .Include(t => t.TransactionTags).ThenInclude(tt => tt.Tag)
             .FirstOrDefaultAsync(t => t.Id == id && t.AccountId == accountId);
 
         return tx is null ? NotFound() : Ok(MapTransaction(tx, user.EncryptedDataKey));
@@ -435,12 +462,16 @@ public class TransactionsController(
                 await db.SaveChangesAsync();
             }
 
+            await ReplaceTagsAsync(tx.Id, dto.TagIds);
+            await db.SaveChangesAsync();
+
             await dbTx.CommitAsync();
         }
 
         await db.Entry(tx).Reference(t => t.Payee).LoadAsync();
         await db.Entry(tx).Reference(t => t.Category).LoadAsync();
         await db.Entry(tx).Collection(t => t.Splits).Query().Include(s => s.Category).LoadAsync();
+        await db.Entry(tx).Collection(t => t.TransactionTags).Query().Include(tt => tt.Tag).LoadAsync();
 
         var mapped = MapTransaction(tx, user.EncryptedDataKey);
         await audit.LogAsync("CREATE", "Transaction", tx.Id, new { accountId, date = tx.Date, amount = tx.Amount });
@@ -584,6 +615,7 @@ public class TransactionsController(
                 }
             }
 
+            await ReplaceTagsAsync(id, dto.TagIds);
             await db.SaveChangesAsync();
 
             await CleanUpOrphanedPayeeAsync(previousPayeeId);
@@ -594,6 +626,7 @@ public class TransactionsController(
         await db.Entry(tx).Reference(t => t.Payee).LoadAsync();
         await db.Entry(tx).Reference(t => t.Category).LoadAsync();
         await db.Entry(tx).Collection(t => t.Splits).Query().Include(s => s.Category).LoadAsync();
+        await db.Entry(tx).Collection(t => t.TransactionTags).Query().Include(tt => tt.Tag).LoadAsync();
 
         await audit.LogAsync("UPDATE", "Transaction", id, new { accountId = tx.AccountId, date = tx.Date, amount = tx.Amount });
         return Ok(MapTransaction(tx, user.EncryptedDataKey));
@@ -709,7 +742,9 @@ public record TransactionDto(
     TransactionStatus Status,
     int?              TransferTransactionId,
     int?              TargetAccountId,
-    List<SplitDto>?   Splits = null);
+    List<SplitDto>?   Splits = null,
+    // Null leaves the transaction's tags as they are; a list replaces them.
+    List<int>?        TagIds = null);
 
 public record SplitDto(int? CategoryId, decimal Amount, string? Memo);
 public record StatusDto(TransactionStatus Status);

@@ -14,12 +14,13 @@ function formatDate(d: string) {
 const PAGE_SIZE = 100;
 
 export default function TransactionSearch() {
-  usePageTitle('Transaction Search');
+  usePageTitle('Money Tracker');
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
 
   const categoryId = searchParams.get('categoryId') ? Number(searchParams.get('categoryId')) : undefined;
   const payeeId    = searchParams.get('payeeId')    ? Number(searchParams.get('payeeId'))    : undefined;
+  const tagId      = searchParams.get('tagId')      ? Number(searchParams.get('tagId'))      : undefined;
   const label      = searchParams.get('label') ?? '';
 
   const [items, setItems] = useState<SearchTransaction[]>([]);
@@ -33,14 +34,14 @@ export default function TransactionSearch() {
   const seqRef = useRef(0);
 
   useEffect(() => {
-    if (!categoryId && !payeeId) return;
+    if (!categoryId && !payeeId && !tagId) return;
     const seq = ++seqRef.current;
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- restart the search when the category or payee changes
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- restart the search when the category, payee or tag changes
     setItems([]);
     setPage(1);
     setLoading(true);
     setError('');
-    searchTransactions({ categoryId, payeeId, page: 1, pageSize: PAGE_SIZE })
+    searchTransactions({ categoryId, payeeId, tagId, page: 1, pageSize: PAGE_SIZE })
       .then(r => {
         if (seq !== seqRef.current) return;
         setItems(r.items);
@@ -48,13 +49,13 @@ export default function TransactionSearch() {
       })
       .catch(() => { if (seq === seqRef.current) setError('Failed to load transactions.'); })
       .finally(() => { if (seq === seqRef.current) setLoading(false); });
-  }, [categoryId, payeeId]);
+  }, [categoryId, payeeId, tagId]);
 
   const loadMore = () => {
     const next = page + 1;
     const seq = ++seqRef.current;
     setLoading(true);
-    searchTransactions({ categoryId, payeeId, page: next, pageSize: PAGE_SIZE })
+    searchTransactions({ categoryId, payeeId, tagId, page: next, pageSize: PAGE_SIZE })
       .then(r => {
         if (seq !== seqRef.current) return;
         setItems(prev => [...prev, ...r.items]);

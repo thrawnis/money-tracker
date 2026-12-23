@@ -22,7 +22,7 @@ public record RestoreResult(List<string> Lines, List<string> Warnings);
 /// database transaction, so a restore either happens completely or not at all.
 ///
 /// <list type="bullet">
-/// <item>Categories and payees are matched by name (case-insensitive): missing
+/// <item>Categories, tags and payees are matched by name (case-insensitive): missing
 /// ones are recreated, nothing current is deleted (other data may use them).
 /// With their sections selected, payee defaults and the mapping rules are restored too.</item>
 /// <item>Accounts: <b>replace</b> — the account's details, transactions (with
@@ -52,8 +52,9 @@ public class UserBackupRestore(AppDbContext db, IEncryptionService encryption, L
     private string? D(string? cipher) => encryption.Decrypt(cipher, dek);
 
     // backup id -> current id
-    private readonly Dictionary<int, int> catMap = [], payeeMap = [], acctMap = [], txMap = [], billMap = [], institutionMap = [];
+    private readonly Dictionary<int, int> catMap = [], payeeMap = [], acctMap = [], txMap = [], billMap = [], institutionMap = [], tagMap = [];
     private List<Category> currentCats = [];
+    private List<(Tag T, string Name)> currentTags = [];
     private List<(Payee P, string Name)> currentPayees = [];
 
     public async Task<RestoreResult> RestoreAsync(ApplicationUser u, BackupSnapshot s, RestoreRequest req)
@@ -89,6 +90,7 @@ public class UserBackupRestore(AppDbContext db, IEncryptionService encryption, L
     private async Task LoadCurrentAsync()
     {
         currentCats = await db.Categories.Where(c => c.UserId == user.Id).ToListAsync();
+        currentTags = (await db.Tags.Where(t => t.UserId == user.Id).ToListAsync()).Select(t => (t, D(t.NameEncrypted) ?? "")).ToList();
         currentPayees = (await db.Payees.Where(p => p.UserId == user.Id).ToListAsync()).Select(p => (p, D(p.NameEncrypted) ?? "")).ToList();
     }
 
@@ -104,7 +106,7 @@ public class UserBackupRestore(AppDbContext db, IEncryptionService encryption, L
             && string.Equals((D(c.NameEncrypted) ?? "").Trim(), bc.Name.Trim(), StringComparison.OrdinalIgnoreCase));
         if (match is null)
         {
-            match = new Category { UserId = user.Id, ParentId = parent, NameEncrypted = E(bc.Name.Trim()) ?? E("(unnamed)")! };
+            match = new Category { UserId = user.Id, ParentId = parent, NameEncrypted = E(bc.Name.Trim()) ?? E("(unnamed)")!, IsTaxRelated = bc.IsTaxRelated };
             db.Categories.Add(match);
             await db.SaveChangesAsync();
             currentCats.Add(match);
@@ -133,11 +135,43 @@ public class UserBackupRestore(AppDbContext db, IEncryptionService encryption, L
         return match.Id;
     }
 
+    /// <summary>The current tag for a backup tag id: same name (any case), created if missing.</summary>
+    private async Task<int?> TagAsync(int backupId)
+    {
+        if (tagMap.TryGetValue(backupId, out var known)) return known;
+        var bt = (snap.Tags ?? []).FirstOrDefault(t => t.Id == backupId);
+        if (bt is null || string.IsNullOrWhiteSpace(bt.Name)) return null;
+        var match = currentTags.FirstOrDefault(t => string.Equals(t.Name.Trim(), bt.Name.Trim(), StringComparison.OrdinalIgnoreCase)).T;
+        if (match is null)
+        {
+            match = new Tag { UserId = user.Id, NameEncrypted = E(bt.Name.Trim())!, IsTaxRelated = bt.IsTaxRelated };
+            db.Tags.Add(match);
+            await db.SaveChangesAsync();
+            currentTags.Add((match, bt.Name.Trim()));
+        }
+        tagMap[backupId] = match.Id;
+        return match.Id;
+    }
+
     private async Task RestoreCategoriesAsync()
     {
         var before = currentCats.Count;
-        foreach (var c in snap.Categories) await CatAsync(c.Id);
+        foreach (var c in snap.Categories)
+        {
+            var id = await CatAsync(c.Id);
+            // The tax-report mark comes back as it was in the backup.
+            if (currentCats.FirstOrDefault(x => x.Id == id) is Category cat) cat.IsTaxRelated = c.IsTaxRelated;
+        }
+        var tagsBefore = currentTags.Count;
+        foreach (var t in snap.Tags ?? [])
+        {
+            var id = await TagAsync(t.Id);
+            if (currentTags.FirstOrDefault(x => x.T.Id == id).T is Tag tag) tag.IsTaxRelated = t.IsTaxRelated;
+        }
+        await db.SaveChangesAsync();
         lines.Add($"Categories: {snap.Categories.Count} checked, {currentCats.Count - before} recreated.");
+        if ((snap.Tags ?? []).Count > 0)
+            lines.Add($"Tags: {snap.Tags!.Count} checked, {currentTags.Count - tagsBefore} recreated.");
     }
 
     private async Task RestorePayeesAsync()
@@ -154,6 +188,10 @@ public class UserBackupRestore(AppDbContext db, IEncryptionService encryption, L
         foreach (var r in snap.Rules)
             if (await PayeeAsync(r.TargetPayeeId) is int target)
                 db.PayeeMappingRules.Add(new PayeeMappingRule { UserId = user.Id, PatternEncrypted = E(r.Pattern)!, IsRegex = r.IsRegex, TargetPayeeId = target });
+        await db.HiddenSubscriptions.Where(h => h.UserId == user.Id).ExecuteDeleteAsync();
+        foreach (var pid in (snap.HiddenSubscriptionPayeeIds ?? []).Distinct())
+            if (await PayeeAsync(pid) is int current && !db.HiddenSubscriptions.Local.Any(h => h.PayeeId == current))
+                db.HiddenSubscriptions.Add(new HiddenSubscription { UserId = user.Id, PayeeId = current });
         await db.SaveChangesAsync();
         lines.Add($"Payees: {snap.Payees.Count} checked, {currentPayees.Count - before} recreated; {snap.Rules.Count} mapping rule{(snap.Rules.Count == 1 ? "" : "s")} restored.");
     }
@@ -409,6 +447,9 @@ public class UserBackupRestore(AppDbContext db, IEncryptionService encryption, L
         }
         foreach (var s in t.Splits)
             row.Splits.Add(new TransactionSplit { CategoryId = await CatAsync(s.CategoryId), Amount = s.Amount, MemoEncrypted = E(s.Memo) });
+        foreach (var tagId in (t.TagIds ?? []).Distinct())
+            if (await TagAsync(tagId) is int current && row.TransactionTags.All(x => x.TagId != current))
+                row.TransactionTags.Add(new TransactionTag { TagId = current });
         return row;
     }
 

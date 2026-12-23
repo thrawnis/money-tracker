@@ -192,6 +192,7 @@ public class ExportController(
                 status      = t.Status.ToString(),
                 checkNumber = encryption.Decrypt(t.CheckNumberEncrypted, dek),
                 isTransfer  = t.TransferTransactionId != null,
+                tags        = t.TransactionTags.Count == 0 ? null : t.TransactionTags.Select(tt => encryption.Decrypt(tt.Tag.NameEncrypted, dek)).ToList(),
                 splits      = t.Splits.Count == 0 ? null : t.Splits.Select(s => new
                 {
                     category    = s.Category is null || s.Category.ParentId is not null ? null : encryption.Decrypt(s.Category.NameEncrypted, dek),
@@ -255,6 +256,7 @@ public class ExportController(
                 .Include(t => t.Payee)
                 .Include(t => t.Category)
                 .Include(t => t.Splits).ThenInclude(s => s.Category)
+                .Include(t => t.TransactionTags).ThenInclude(tt => tt.Tag)
                 .OrderByDescending(t => t.Date)
                 .ToListAsync();
 

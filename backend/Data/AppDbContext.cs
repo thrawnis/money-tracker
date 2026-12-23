@@ -13,6 +13,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<Payee> Payees => Set<Payee>();
     public DbSet<Transaction> Transactions => Set<Transaction>();
     public DbSet<TransactionSplit> TransactionSplits => Set<TransactionSplit>();
+    public DbSet<Tag> Tags => Set<Tag>();
+    public DbSet<HiddenSubscription> HiddenSubscriptions => Set<HiddenSubscription>();
+    public DbSet<TransactionTag> TransactionTags => Set<TransactionTag>();
     public DbSet<ScheduledTransaction> ScheduledTransactions => Set<ScheduledTransaction>();
     public DbSet<SavedReport> SavedReports => Set<SavedReport>();
     public DbSet<ExportToken> ExportTokens => Set<ExportToken>();
@@ -135,6 +138,27 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             e.HasOne(t => t.Payee).WithMany(p => p.Transactions).HasForeignKey(t => t.PayeeId).OnDelete(DeleteBehavior.SetNull);
             e.HasOne(t => t.Category).WithMany(c => c.Transactions).HasForeignKey(t => t.CategoryId).OnDelete(DeleteBehavior.SetNull);
             e.HasOne(t => t.ScheduledTransaction).WithMany().HasForeignKey(t => t.ScheduledTransactionId).OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<Tag>(e =>
+        {
+            e.HasOne(t => t.User).WithMany().HasForeignKey(t => t.UserId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(t => t.UserId);
+        });
+
+        modelBuilder.Entity<HiddenSubscription>(e =>
+        {
+            e.HasOne(h => h.User).WithMany().HasForeignKey(h => h.UserId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(h => h.Payee).WithMany().HasForeignKey(h => h.PayeeId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(h => new { h.UserId, h.PayeeId }).IsUnique();
+        });
+
+        modelBuilder.Entity<TransactionTag>(e =>
+        {
+            e.HasKey(x => new { x.TransactionId, x.TagId });
+            e.HasOne(x => x.Transaction).WithMany(t => t.TransactionTags).HasForeignKey(x => x.TransactionId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Tag).WithMany(t => t.TransactionTags).HasForeignKey(x => x.TagId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(x => x.TagId);
         });
 
         modelBuilder.Entity<TransactionSplit>(e =>

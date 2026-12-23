@@ -13,3 +13,7 @@ export const updateCategory = (id: number, data: { name: string; parentId: numbe
 
 export const deleteCategory = (id: number) =>
   api.delete(`/categories/${id}`);
+
+/** Marks a category as counted on the year-end tax report. */
+export const setCategoryTaxRelated = (id: number, isTaxRelated: boolean) =>
+  api.patch(`/categories/${id}/tax`, { isTaxRelated });

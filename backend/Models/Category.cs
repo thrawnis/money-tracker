@@ -16,6 +16,9 @@ public class Category
     public int? ParentId { get; set; }
     public Category? Parent { get; set; }
 
+    /// <summary>Counted on the year-end tax report (e.g. charitable gifts, medical).</summary>
+    public bool IsTaxRelated { get; set; }
+
     public ICollection<Category> SubCategories { get; set; } = [];
     public ICollection<Transaction> Transactions { get; set; } = [];
 }

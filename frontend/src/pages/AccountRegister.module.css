@@ -708,3 +708,14 @@
 .regNotice { background: color-mix(in srgb, var(--c-27ae60) 12%, transparent); color: var(--c-1a7a40); }
 .regError { background: color-mix(in srgb, var(--c-c0392b) 10%, transparent); color: var(--c-c0392b); }
 .regDismiss { background: none; border: none; cursor: pointer; color: inherit; font-size: 13px; }
+
+/* Tags under/after the payee */
+.tagList { display: inline-flex; flex-wrap: wrap; gap: 4px; margin-left: 6px; vertical-align: middle; }
+.tagChip {
+  display: inline-block; padding: 0 7px; border-radius: 10px;
+  background: var(--c-e6f0fa, #e6f0fa); color: var(--c-1a5c99, #1a5c99);
+  font-size: 11.5px; line-height: 1.6; white-space: nowrap; max-width: 160px; overflow: hidden; text-overflow: ellipsis;
+}
+@media (max-width: 768px) {
+  .tagList { display: flex; margin: 2px 0 0; }
+}

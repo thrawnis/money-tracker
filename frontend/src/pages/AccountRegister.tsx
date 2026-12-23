@@ -24,6 +24,7 @@ import AccountEditModal from '../components/AccountEditModal';
 import type { ExtractedReceipt } from '../api/receipts';
 import styles from './AccountRegister.module.css';
 import { confirmDialog } from '../utils/dialogs';
+import { applyTag } from '../api/tags';
 
 type ApiError = { response?: { data?: { message?: string } } };
 
@@ -828,7 +829,7 @@ export default function AccountRegister() {
   // server-side over the full history, so in-place list edits would show
   // stale balances on every other row.
 
-  const handleSaveTx = async (formData: Omit<Transaction, 'id' | 'accountId' | 'createdAt' | 'updatedAt' | 'splits' | 'isVoided'> & { targetAccountId?: number; transferDestAccountId?: number; splits?: SplitInput[]; splitWithPeople?: boolean }) => {
+  const handleSaveTx = async (formData: Omit<Transaction, 'id' | 'accountId' | 'createdAt' | 'updatedAt' | 'splits' | 'isVoided'> & { targetAccountId?: number; transferDestAccountId?: number; splits?: SplitInput[]; splitWithPeople?: boolean; tagIds?: number[] }) => {
     // "Split with people" is a UI choice, not transaction data.
     const { splitWithPeople, ...data } = formData;
     // Only Reconciled transactions ask first; Cleared ones save freely.
@@ -858,6 +859,8 @@ export default function AccountRegister() {
         amount:               Math.abs(data.amount),
         memo:                 data.memo,
       });
+      // Tags on a new transfer go on the side being entered.
+      for (const tagId of data.tagIds ?? []) await applyTag(tagId, [debit.id]);
       lastUsedDateRef.current = data.date;
       setLastUsedDate(data.date);
       newTxId = debit.id;
@@ -1225,6 +1228,11 @@ export default function AccountRegister() {
             <span className={styles.categoryMissing} title="No payee — click the row to set one">Missing</span>
           ))}
         <IouBadgeChip badge={iouBadges.get(tx.id)} onOpen={() => navigate('/ious')} />
+        {tx.tags && tx.tags.length > 0 && (
+          <span className={styles.tagList}>
+            {tx.tags.map(t => <span key={t.id} className={styles.tagChip} title={`Tag: ${t.name}`}>{t.name}</span>)}
+          </span>
+        )}
         {tx.needsReview && (
           <span className={styles.reviewFlag} onClick={e => e.stopPropagation()}
             title="Added after you reconciled this account, but dated before the reconciliation — check it isn't a duplicate or a mistake">
