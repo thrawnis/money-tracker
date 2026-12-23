@@ -23,6 +23,8 @@ export default function Login() {
   const [searchParams] = useSearchParams();
   const ssoError = searchParams.get('sso_error');
 
+  const [rememberDays, setRememberDays] = useState(60);
+  useEffect(() => { authApi.getSignInOptions().then(o => setRememberDays(o.rememberMeDays)).catch(() => {}); }, []);
   useEffect(() => { authApi.getSsoConfig().then(c => setSso(c.enabled ? c : null)).catch(() => {}); }, []);
 
   // Coming back from single sign-on without signing in.
@@ -176,7 +178,7 @@ export default function Login() {
                 onChange={e => setRememberMe(e.target.checked)}
                 className={styles.rememberCheck}
               />
-              Remember me for 2 months
+              Remember me for {rememberDays % 30 === 0 && rememberDays >= 60 ? `${rememberDays / 30} months` : `${rememberDays} days`}
             </label>
           </div>
           <button type="submit" className={styles.btn} disabled={submitting}>

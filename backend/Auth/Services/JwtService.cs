@@ -13,7 +13,10 @@ public class JwtService(IConfiguration config)
     private readonly string _issuer    = config["Jwt:Issuer"]   ?? "MoneyTracker";
     private readonly string _audience  = config["Jwt:Audience"] ?? "MoneyTracker";
     private readonly int    _expiryMin = int.Parse(config["Jwt:AccessTokenExpiryMinutes"] ?? "15");
-    private readonly int    _refreshDays = int.Parse(config["Jwt:RefreshTokenExpiryDays"] ?? "7");
+    /// <summary>How long a sign-in lasts without "Remember me", from the last visit (Auth:SessionDays, 1–30, default 1).</summary>
+    public int SessionDays { get; } = Math.Clamp(int.TryParse(config["Auth:SessionDays"], out var s) ? s : 1, 1, 30);
+    /// <summary>How long "Remember me" keeps a browser signed in, from the last visit (Auth:RememberMeDays, default 60; always longer than SessionDays).</summary>
+    public int RememberMeDays => Math.Clamp(int.TryParse(config["Auth:RememberMeDays"], out var r) ? r : 60, SessionDays + 1, 400);
 
     public (string token, DateTime expiry) GenerateAccessToken(ApplicationUser user, string role)
     {
@@ -50,7 +53,7 @@ public class JwtService(IConfiguration config)
     public (string token, DateTime expiry) GenerateRefreshToken(DateTime? expiry = null)
     {
         var token = Convert.ToBase64String(RandomNumberGenerator.GetBytes(64));
-        return (token, expiry ?? DateTime.UtcNow.AddDays(_refreshDays));
+        return (token, expiry ?? DateTime.UtcNow.AddDays(SessionDays));
     }
 
     public ClaimsPrincipal? ValidateAccessToken(string token)

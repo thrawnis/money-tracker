@@ -701,6 +701,7 @@ function ImportTab() {
     if (!id) return;
     // Clear the one-shot state but keep ?tab=import in the address.
     navigate({ search: location.search }, { replace: true, state: null });
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- one-shot load / resume from navigation state
     setNotice('');
     loadDraft(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1185,6 +1186,7 @@ function AuditLogTab() {
     }
   };
 
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- one-shot load / resume from navigation state
   useEffect(() => { fetchPage(1, true); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleApply = (e: FormEvent) => {

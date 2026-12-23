@@ -775,7 +775,7 @@ public class AuthController(
         HttpContext.Session.SetString("emailVerifyMethod", "session");
         HttpContext.Session.SetString("emailVerifyRefreshTokenId", stored.Id.ToString());
         // Keep "remember me": a long-lived session gets a long-lived one back after verifying.
-        HttpContext.Session.SetString("rememberMe", (stored.ExpiresAt - stored.CreatedAt).TotalDays > 2 ? "1" : "0");
+        HttpContext.Session.SetString("rememberMe", (stored.ExpiresAt - stored.CreatedAt).TotalDays > (jwtService.SessionDays + jwtService.RememberMeDays) / 2.0 ? "1" : "0");
         if (verificationPolicy.TryClaimSessionCode(user.Id, SessionCodeInterval))
         {
             try { await SendVerificationCodeAsync(user); }
@@ -957,9 +957,10 @@ public class AuthController(
 
         var (accessToken, expiry) = jwtService.GenerateAccessToken(stored.User, role);
 
-        // Preserve remember-me duration: if old token lived > 2 days it was a remember-me token
-        bool wasRememberMe   = (stored.ExpiresAt - stored.CreatedAt).TotalDays > 2;
-        var newExpiry        = wasRememberMe ? DateTime.UtcNow.AddDays(RememberMeDays) : DateTime.UtcNow.AddDays(1);
+        // Preserve remember-me: a token that lived longer than halfway between the
+        // two durations was a remember-me token.
+        bool wasRememberMe   = (stored.ExpiresAt - stored.CreatedAt).TotalDays > (jwtService.SessionDays + jwtService.RememberMeDays) / 2.0;
+        var newExpiry        = DateTime.UtcNow.AddDays(wasRememberMe ? jwtService.RememberMeDays : jwtService.SessionDays);
         var (newRefresh, _)  = jwtService.GenerateRefreshToken(newExpiry);
 
         db.RefreshTokens.Add(new RefreshToken
@@ -1116,7 +1117,7 @@ public class AuthController(
         var (accessToken, expiry) = jwtService.GenerateAccessToken(user, role);
 
         // Remember Me: persistent cookie for RememberMeDays; otherwise session cookie (closes with browser)
-        DateTime? refreshExpiry = rememberMe ? DateTime.UtcNow.AddDays(RememberMeDays) : DateTime.UtcNow.AddDays(1);
+        DateTime? refreshExpiry = DateTime.UtcNow.AddDays(rememberMe ? jwtService.RememberMeDays : jwtService.SessionDays);
         var refreshToken = jwtService.GenerateRefreshToken(refreshExpiry.Value).token;
 
         db.RefreshTokens.Add(new RefreshToken
@@ -1139,9 +1140,9 @@ public class AuthController(
             RequiresTimeZone: string.IsNullOrWhiteSpace(user.TimeZoneId)));
     }
 
-    // How long "Remember me" keeps a browser signed in. Each refresh issues a
-    // new token with a fresh expiry, so it's measured from the last visit.
-    private const int RememberMeDays = 60;
+    /// <summary>Sign-in page facts: how long "Remember me" lasts.</summary>
+    [HttpGet("options")]
+    public IActionResult SignInOptions() => Ok(new { rememberMeDays = jwtService.RememberMeDays, sessionDays = jwtService.SessionDays });
 
     private void SetRefreshCookie(string token, DateTime? expires)
     {

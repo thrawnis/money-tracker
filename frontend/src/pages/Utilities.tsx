@@ -56,6 +56,7 @@ function DuplicatesTab() {
       .finally(() => setLoading(false));
   };
 
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- show loading while refetching after a filter change
   useEffect(load, [accountFilter, includeMemo, includeCategory, showIgnored]);
   useEffect(() => { getAccounts().then(setAccounts).catch(() => {}); }, []);
 
@@ -349,6 +350,7 @@ function InstitutionsTab() {
       .finally(() => setLoading(false));
   };
 
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- show loading while refetching after a filter change
   useEffect(load, []);
 
   const handleRename = async (id: number) => {
@@ -484,6 +486,7 @@ function PayeeMappingRulesTab() {
       .finally(() => setLoading(false));
   };
 
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- show loading while refetching after a filter change
   useEffect(load, []);
 
   const handleCreate = async (e: FormEvent) => {

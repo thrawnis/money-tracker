@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { Suspense } from 'react';
+import PageLoading from './PageLoading';
 import ImportDraftBanner from './ImportDraftBanner';
 import KeyboardShortcutsModal from './KeyboardShortcutsModal';
 import WhatsNewBanner from './WhatsNewBanner';
@@ -127,7 +129,9 @@ export default function Layout({ onLogout }: Props) {
       <main className={styles.content}>
         <WhatsNewBanner />
         <ImportDraftBanner />
-        <Outlet />
+        <Suspense fallback={<PageLoading />}>
+          <Outlet />
+        </Suspense>
       </main>
 
       {showShortcuts && <KeyboardShortcutsModal onClose={() => setShowShortcuts(false)} />}

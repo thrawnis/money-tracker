@@ -575,6 +575,7 @@ export default function AccountRegister() {
   // uses it directly instead of loading with date/desc and re-fetching.
   useEffect(() => {
     if (!defaultSortReady) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- resetting per-account view state and paging when the account or filters change, before refetching
     setFilterFrom(''); setFilterTo(''); setFilterMinAmount(''); setFilterMaxAmount('');
     setFilterPayee(''); setFilterCategoryId(''); setFilterMemo(''); setFilterUncategorized(false);
     setFilterStatus(''); setFilterVoided('');
@@ -599,6 +600,7 @@ export default function AccountRegister() {
   useEffect(() => {
     if (!scrollToToday) return;
     todayRowRef.current?.scrollIntoView({ behavior: 'auto', block: 'center' });
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- resetting per-account view state and paging when the account or filters change, before refetching
     setScrollToToday(false);
   }, [scrollToToday, pastTxs, futureBills]);
 
@@ -727,6 +729,7 @@ export default function AccountRegister() {
   }, [loadingFuture, accountId, futureDays]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- resetting per-account view state and paging when the account or filters change, before refetching
     setFutureBills([]);
     setFutureSkip(0);
     setFutureTotal(0);

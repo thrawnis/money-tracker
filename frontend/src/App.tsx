@@ -6,25 +6,28 @@ import { rememberReturnTo } from './utils/finishSignIn';
 import { AuthProvider } from './contexts/AuthContext';
 import { useAuth } from './contexts/auth-context';
 import Layout from './components/Layout';
-import Dashboard from './pages/Dashboard';
-import AccountsList from './pages/AccountsList';
-import AccountRegister from './pages/AccountRegister';
-import AccountForm from './pages/AccountForm';
-import BillsReminders from './pages/BillsReminders';
-import Reports from './pages/Reports';
-import Settings from './pages/Settings';
-import BankSyncReview from './pages/BankSyncReview';
-import Investments from './pages/Investments';
-import SecurityDetail from './pages/SecurityDetail';
-import Utilities from './pages/Utilities';
-import WhatsNew from './pages/WhatsNew';
-import Ask from './pages/Ask';
-import Pay from './pages/Pay';
-import Categories from './pages/Categories';
-import Payees from './pages/Payees';
-import TransactionSearch from './pages/TransactionSearch';
-import AllTransactions from './pages/AllTransactions';
-import Ious from './pages/Ious';
+import { lazyPage } from './utils/lazyPage';
+import { Suspense } from 'react';
+import PageLoading from './components/PageLoading';
+const Dashboard = lazyPage(() => import('./pages/Dashboard'));
+const AccountsList = lazyPage(() => import('./pages/AccountsList'));
+const AccountRegister = lazyPage(() => import('./pages/AccountRegister'));
+const AccountForm = lazyPage(() => import('./pages/AccountForm'));
+const BillsReminders = lazyPage(() => import('./pages/BillsReminders'));
+const Reports = lazyPage(() => import('./pages/Reports'));
+const Settings = lazyPage(() => import('./pages/Settings'));
+const BankSyncReview = lazyPage(() => import('./pages/BankSyncReview'));
+const Investments = lazyPage(() => import('./pages/Investments'));
+const SecurityDetail = lazyPage(() => import('./pages/SecurityDetail'));
+const Utilities = lazyPage(() => import('./pages/Utilities'));
+const WhatsNew = lazyPage(() => import('./pages/WhatsNew'));
+const Ask = lazyPage(() => import('./pages/Ask'));
+const Pay = lazyPage(() => import('./pages/Pay'));
+const Categories = lazyPage(() => import('./pages/Categories'));
+const Payees = lazyPage(() => import('./pages/Payees'));
+const TransactionSearch = lazyPage(() => import('./pages/TransactionSearch'));
+const AllTransactions = lazyPage(() => import('./pages/AllTransactions'));
+const Ious = lazyPage(() => import('./pages/Ious'));
 import Login from './pages/auth/Login';
 import Register from './pages/auth/Register';
 import SetupTotp from './pages/auth/SetupTotp';
@@ -57,7 +60,7 @@ const router = createBrowserRouter(
   createRoutesFromElements(
     <>
       {/* Public IOU payment page (private link; no sign-in). */}
-      <Route path="/pay/:token"     element={<Pay />} />
+      <Route path="/pay/:token"     element={<Suspense fallback={<PageLoading />}><Pay /></Suspense>} />
       <Route path="/auth/login"      element={<Login />} />
       <Route path="/auth/verify-email" element={<VerifyEmail />} />
       <Route path="/auth/sso"        element={<SsoCallback />} />

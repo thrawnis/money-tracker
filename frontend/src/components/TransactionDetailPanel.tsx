@@ -47,6 +47,7 @@ export default function TransactionDetailPanel({ accountId, transactionId, accou
   };
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reset the panel and show loading while the newly selected transaction is fetched
     setLoading(true);
     setError('');
     setMode('view');

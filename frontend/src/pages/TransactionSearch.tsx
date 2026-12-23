@@ -35,6 +35,7 @@ export default function TransactionSearch() {
   useEffect(() => {
     if (!categoryId && !payeeId) return;
     const seq = ++seqRef.current;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- restart the search when the category or payee changes
     setItems([]);
     setPage(1);
     setLoading(true);

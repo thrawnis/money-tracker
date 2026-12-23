@@ -97,3 +97,6 @@ export const ssoLinkBegin = (exportToken: string) =>
   api.post<{ url: string }>('/auth/oidc/link/begin', { exportToken }).then(r => r.data);
 export const ssoUnlink = (id: number, exportToken: string) =>
   api.post(`/auth/oidc/links/${id}/remove`, { exportToken });
+
+/** How long "Remember me" lasts (set by the server owner). */
+export const getSignInOptions = () => api.get<{ rememberMeDays: number; sessionDays: number }>('/auth/options').then(r => r.data);

@@ -129,6 +129,7 @@ export default function AllTransactions() {
   // Reload from page 1 when accounts selection or applied filters change
   useEffect(() => {
     if (accounts.length === 0) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- restart paging from page 1 when the selection or filters change
     setItems([]);
     setPage(1);
     loadPage(1, true);

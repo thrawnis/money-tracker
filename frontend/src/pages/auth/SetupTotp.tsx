@@ -14,18 +14,13 @@ export default function SetupTotp() {
   const [authenticatorUri, setAuthenticatorUri] = useState('');
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
-  const [loadError, setLoadError] = useState('');
+  const [userId] = useState(() => sessionStorage.getItem('mfa_setup_user_id') ?? '');
+  const [loadError, setLoadError] = useState(userId ? '' : 'Session expired. Please register again.');
   const [submitting, setSubmitting] = useState(false);
-  const [loading, setLoading] = useState(true);
-
-  const userId = sessionStorage.getItem('mfa_setup_user_id') ?? '';
+  const [loading, setLoading] = useState(!!userId);
 
   useEffect(() => {
-    if (!userId) {
-      setLoadError('Session expired. Please register again.');
-      setLoading(false);
-      return;
-    }
+    if (!userId) return;
     authApi.setupTotp(userId)
       .then(data => {
         setSharedKey(data.sharedKey);

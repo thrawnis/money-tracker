@@ -182,6 +182,7 @@ export default function BillsReminders() {
     }
   };
 
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- one-shot load / pre-fill from navigation state
   useEffect(() => { load(); }, []);
 
   const allCategories: { id: number; label: string }[] = [];
@@ -201,6 +202,7 @@ export default function BillsReminders() {
   useEffect(() => {
     const prefill = (location.state as { prefill?: RecurringPrefill } | null)?.prefill;
     if (!prefill || loading) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- one-shot load / pre-fill from navigation state
     setEditId(null);
     const f = formFromPrefill(prefill, allCategories);
     setForm(f);

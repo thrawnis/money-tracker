@@ -16,7 +16,7 @@ public class JwtServiceTests
                 ["Jwt:Issuer"]                  = "TestIssuer",
                 ["Jwt:Audience"]                = "TestAudience",
                 ["Jwt:AccessTokenExpiryMinutes"] = "15",
-                ["Jwt:RefreshTokenExpiryDays"]  = "7",
+                ["Auth:SessionDays"]  = "7",
             })
             .Build());
 
