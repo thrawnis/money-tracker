@@ -19,7 +19,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   {
     date: '2026-12-24',
     items: [
-      'A simpler sign-in page: choose Login with SSO (when it\'s set up), Login with Passkey or Login with Password. The email and password boxes appear when you pick Login with Password.',
+      'A simpler sign-in page: choose SSO (when it\'s set up), Passkey or Password. The email and password boxes appear when you pick Password.',
     ],
   },
   {

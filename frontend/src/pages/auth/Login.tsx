@@ -142,16 +142,16 @@ export default function Login() {
             {sso && (
               <button type="button" className={styles.btn} onClick={handleSso} disabled={submitting}
                 title={`Sign in through ${sso.displayName}`}>
-                Login with SSO
+                SSO
               </button>
             )}
             {canPasskey && (
               <button type="button" className={styles.btn} onClick={handlePasskeySignIn} disabled={submitting}>
-                Login with Passkey
+                Passkey
               </button>
             )}
             <button type="button" className={styles.btn} onClick={() => { setGlobalError(''); setShowPassword(true); }} disabled={submitting}>
-              Login with Password
+              Password
             </button>
           </div>
         )}
