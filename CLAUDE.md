@@ -59,7 +59,7 @@ docker compose up
 4. Demo user (`demo@example.com`) skips MFA when `DEMO_MODE=true`
 5. Optional single sign-on (OpenID Connect, e.g. Authelia; `Oidc:*` from `.env` `OIDC_*`), handled by `OidcService` and the `oidc/*` actions in `AuthController`:
    - **Flow:** `/auth/oidc/signin/begin` returns the provider URL and sets the browser-binding `mt_oidc` cookie. The provider redirects to `/auth/oidc/callback`, which redirects to the frontend `/auth/sso#ticket=…`. That page calls `/auth/oidc/complete`, which then behaves like `/auth/login`'s result (`continueSignIn` in `utils/finishSignIn.ts`).
-   - **Accounts:** only identities linked in Settings → Security (`UserExternalLogin`, `iss`+`sub`) can sign in. Never match or create accounts by email.
+   - **Accounts:** only linked identities (`UserExternalLogin`, `iss`+`sub`) can sign in. Never match or create accounts by email. An unlinked SSO sign-in is kept in the server session (`oidc/pending*`); after a fresh full sign-in or sign-up in that browser, `SsoLinkPrompt` asks before linking.
    - **Second step:** the app's own passkey/TOTP step is skipped only when `OidcService.ProvesMfa(amr)`.
 
 ### Field-Level Encryption

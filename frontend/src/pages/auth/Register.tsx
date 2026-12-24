@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate, Link, useLocation, useSearchParams } from 'react-router-dom';
 import * as authApi from '../../api/auth';
 import TimeZoneSelect from '../../components/TimeZoneSelect';
 import { detectTimeZone } from '../../utils/timezone';
@@ -7,7 +7,11 @@ import styles from './Login.module.css';
 
 export default function Register() {
   const navigate = useNavigate();
-  const [email, setEmail] = useState('');
+  const location = useLocation();
+  const [searchParams] = useSearchParams();
+  const linkMode = searchParams.get('link') === 'sso';
+  // Suggested from the single sign-on account (only a suggestion; change it freely).
+  const [email, setEmail] = useState(() => (location.state as { email?: string } | null)?.email ?? '');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   // Preselected from the browser so the common case is already correct.
@@ -68,6 +72,12 @@ export default function Register() {
       <div className={styles.card}>
         <h1 className={styles.title}>Money Tracker — Register</h1>
         {globalError && <div className={styles.globalError}>{globalError}</div>}
+        {linkMode && (
+          <p className={styles.hint} style={{ margin: '0 0 8px' }}>
+            Create your Money Tracker account (with its own password and second step). When you're done you'll be asked
+            {' '}to connect your single sign-on account to it.
+          </p>
+        )}
         <form onSubmit={handleSubmit} noValidate>
           <div className={styles.field}>
             <label className={styles.label} htmlFor="email">Email</label>

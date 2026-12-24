@@ -89,8 +89,16 @@ export const getSsoConfig = () => api.get<SsoConfig>('/auth/oidc/config').then(r
 /** Returns the provider address to open; the browser then leaves the app. */
 export const ssoSigninBegin = (rememberMe: boolean) =>
   api.post<{ url: string }>('/auth/oidc/signin/begin', { rememberMe }).then(r => r.data);
+export interface SsoNotLinked { ssoNotLinked: true; provider: string; username: string | null; email: string | null }
 export const ssoComplete = (ticket: string) =>
-  api.post<LoginStepOneResponse>('/auth/oidc/complete', { ticket }).then(r => r.data);
+  api.post<LoginStepOneResponse & Partial<SsoNotLinked>>('/auth/oidc/complete', { ticket }).then(r => r.data);
+/** An SSO identity that signed in with no account, waiting for this (just signed-in) account to confirm linking it. */
+export const getSsoPending = () =>
+  api.get<{ pending: boolean; provider: string; username: string | null }>('/auth/oidc/pending').then(r => r.data);
+export const linkSsoPending = () => api.post('/auth/oidc/pending/link');
+export const dismissSsoPending = () => api.post('/auth/oidc/pending/dismiss');
+/** Set while someone is signing in / signing up to connect an unlinked SSO account (this tab only). */
+export const SSO_LINK_FLAG = 'sso_link_pending';
 export const getSsoLinks = () =>
   api.get<SsoConfig & { links: SsoLink[] }>('/auth/oidc/links').then(r => r.data);
 export const ssoLinkBegin = (exportToken: string) =>

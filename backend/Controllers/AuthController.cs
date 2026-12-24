@@ -250,7 +250,7 @@ public class AuthController(
         // it never reaches server logs or Referer headers). Redeeming it needs
         // this browser's binding cookie as well.
         var ticket = oidc.IssueTicket(new OidcService.Ticket(id.Issuer, id.Subject, id.Username,
-            OidcService.ProvesMfa(id.Amr), flow.RememberMe, OidcService.Hash(Request.Cookies[OidcService.BindingCookie]!), string.Join(' ', id.Amr)));
+            OidcService.ProvesMfa(id.Amr), flow.RememberMe, OidcService.Hash(Request.Cookies[OidcService.BindingCookie]!), string.Join(' ', id.Amr), id.Email));
         return Redirect(app + "/auth/sso#ticket=" + Uri.EscapeDataString(ticket));
     }
 
@@ -264,9 +264,14 @@ public class AuthController(
         var link = await db.ExternalLogins.FirstOrDefaultAsync(x => x.Issuer == t.Issuer && x.Subject == t.Subject, ct);
         if (link is null)
         {
+            // No account is created or matched by email. The verified identity is kept for this
+            // browser's session only; the person then signs in to an existing account (or signs
+            // up the normal way) and is asked to confirm the link (oidc/pending).
+            HttpContext.Session.SetString(PendingSsoKey, System.Text.Json.JsonSerializer.Serialize(
+                new PendingSso(t.Issuer, t.Subject, t.Username, DateTime.UtcNow)));
+            HttpContext.Session.Remove(PendingSsoUserKey);
             await audit.LogAsync("SSO_NOT_LINKED", details: new { provider = oidc.DisplayName, username = t.Username });
-            return Unauthorized(new { code = "sso_not_linked", message =
-                $"This {oidc.DisplayName} account isn't linked to Money Tracker yet. Sign in with your email and password, then link it in Settings → Security." });
+            return Ok(new { ssoNotLinked = true, provider = oidc.DisplayName, username = t.Username, email = t.Email });
         }
         var user = await userManager.FindByIdAsync(link.UserId);
         if (user is null) return Unauthorized(new { message = "The sign-in expired. Please try again." });
@@ -281,6 +286,65 @@ public class AuthController(
         if (t.ProviderMfa) return await IssueTokensAsync(user, "sso");
         // The provider only checked one factor: the app's own second step follows.
         return await SecondFactorStepAsync(user);
+    }
+
+    // ── Linking an SSO identity that signed in with no account yet ─────────
+
+    private const string PendingSsoKey = "ssoPendingLink", PendingSsoUserKey = "ssoPendingUser";
+    private static readonly TimeSpan PendingSsoLifetime = TimeSpan.FromMinutes(15);
+    private record PendingSso(string Issuer, string Subject, string? Username, DateTime At);
+
+    /// <summary>
+    /// The SSO identity waiting to be linked, if this browser verified one in the last
+    /// 15 minutes AND then completed a full sign-in to the account asking (marked in
+    /// IssueTokensAsync). An already-open session can't pick it up.
+    /// </summary>
+    private PendingSso? PendingFor(string userId)
+    {
+        var json = HttpContext.Session.GetString(PendingSsoKey);
+        if (json is null || HttpContext.Session.GetString(PendingSsoUserKey) != userId) return null;
+        var p = System.Text.Json.JsonSerializer.Deserialize<PendingSso>(json);
+        return p is not null && DateTime.UtcNow - p.At <= PendingSsoLifetime ? p : null;
+    }
+
+    [HttpGet("oidc/pending")]
+    [Authorize]
+    public IActionResult OidcPending()
+    {
+        var p = PendingFor(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+        return Ok(p is null ? new { pending = false, provider = oidc.DisplayName, username = (string?)null }
+                            : new { pending = true, provider = oidc.DisplayName, username = p.Username });
+    }
+
+    /// <summary>The person said yes: link the waiting SSO identity to the account they just signed in to.</summary>
+    [HttpPost("oidc/pending/link")]
+    [Authorize]
+    public async Task<IActionResult> OidcPendingLink(CancellationToken ct)
+    {
+        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier)!;
+        var p = PendingFor(userId);
+        if (p is null) return BadRequest(new { message = "That single sign-on has expired. Link it from Settings → Security instead." });
+        HttpContext.Session.Remove(PendingSsoKey);
+        HttpContext.Session.Remove(PendingSsoUserKey);
+        var existing = await db.ExternalLogins.FirstOrDefaultAsync(x => x.Issuer == p.Issuer && x.Subject == p.Subject, ct);
+        if (existing is not null && existing.UserId != userId)
+            return Conflict(new { message = $"That {oidc.DisplayName} account is already linked to a different Money Tracker account." });
+        if (existing is null)
+        {
+            db.ExternalLogins.Add(new UserExternalLogin { UserId = userId, Issuer = p.Issuer, Subject = p.Subject, DisplayName = p.Username });
+            await db.SaveChangesAsync(ct);
+            await audit.LogAsync("SSO_LINKED", "ExternalLogin", null, new { provider = oidc.DisplayName, username = p.Username, after = "sign-in" });
+        }
+        return Ok(new { linked = true });
+    }
+
+    /// <summary>"Not now" / cancel: forget the waiting SSO identity.</summary>
+    [HttpPost("oidc/pending/dismiss")]
+    public IActionResult OidcPendingDismiss()
+    {
+        HttpContext.Session.Remove(PendingSsoKey);
+        HttpContext.Session.Remove(PendingSsoUserKey);
+        return NoContent();
     }
 
     [HttpGet("oidc/links")]
@@ -1145,6 +1209,9 @@ public class AuthController(
 
         SetRefreshCookie(refreshToken, rememberMe ? refreshExpiry : null);
         HttpContext.Session.Remove("mfaUserId");
+        // A full sign-in after an unlinked SSO sign-in in this browser: this account may now confirm the link.
+        if (HttpContext.Session.GetString(PendingSsoKey) is not null && method != "session" && method != "sso")
+            HttpContext.Session.SetString(PendingSsoUserKey, user.Id);
         await audit.LogAsync("LOGIN", details: new { email = user.Email, method });
         // "session": an already-signed-in session carrying on after verifying its email — not a new sign-in.
         if (!(IsDemoMode && user.Email == MoneyTracker.Services.DemoSeeder.DemoEmail) && method != "session")

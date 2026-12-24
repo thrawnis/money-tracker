@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Suspense } from 'react';
 import PageLoading from './PageLoading';
+import SsoLinkPrompt from './SsoLinkPrompt';
 import { useAuth } from '../contexts/auth-context';
 import ImportDraftBanner from './ImportDraftBanner';
 import KeyboardShortcutsModal from './KeyboardShortcutsModal';
@@ -136,6 +137,7 @@ export default function Layout({ onLogout }: Props) {
       <main className={styles.content}>
         <WhatsNewBanner />
         <ImportDraftBanner />
+        <SsoLinkPrompt />
         <Suspense fallback={<PageLoading />}>
           <Outlet />
         </Suspense>

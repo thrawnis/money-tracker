@@ -20,6 +20,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     date: '2026-12-24',
     items: [
       'A simpler sign-in page: choose SSO (when it\'s set up), Passkey or Password. The email and password boxes appear when you pick Password.',
+      'Signing in with SSO when your SSO account isn\'t connected to Money Tracker yet now lets you choose: sign in to your existing Money Tracker account to connect it, or create a new account. Either way you\'re asked before anything is connected, and no account is ever created automatically.',
     ],
   },
   {

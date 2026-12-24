@@ -26,6 +26,8 @@ export default function Login() {
   const canPasskey = passkeysSupported();
   const [searchParams] = useSearchParams();
   const ssoError = searchParams.get('sso_error');
+  // Signing in to connect an SSO account that had no Money Tracker account yet.
+  const linkMode = searchParams.get('link') === 'sso';
 
   const [rememberDays, setRememberDays] = useState(60);
   useEffect(() => { authApi.getSignInOptions().then(o => setRememberDays(o.rememberMeDays)).catch(() => {}); }, []);
@@ -136,10 +138,15 @@ export default function Login() {
       <div className={styles.card}>
         <h1 className={styles.title}>Money Tracker — Sign In</h1>
         {shownError && <div className={styles.globalError}>{shownError}</div>}
+        {linkMode && (
+          <p className={styles.hint} style={{ textAlign: 'center', margin: '0 0 8px' }}>
+            Sign in to your Money Tracker account to connect your single sign-on account to it.
+          </p>
+        )}
 
         {!formOpen && (
           <div className={styles.methods}>
-            {sso && (
+            {sso && !linkMode && (
               <button type="button" className={styles.btn} onClick={handleSso} disabled={submitting}
                 title={`Sign in through ${sso.displayName}`}>
                 SSO

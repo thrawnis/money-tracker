@@ -48,7 +48,7 @@ public class OidcService(IConfiguration config, IHttpClientFactory httpFactory, 
     public record Flow(FlowMode Mode, string? UserId, bool RememberMe, string Nonce, string Verifier, string BindingHash);
 
     /// <summary>What a verified callback hands to the app to finish signing in.</summary>
-    public record Ticket(string Issuer, string Subject, string? Username, bool ProviderMfa, bool RememberMe, string BindingHash, string? Amr);
+    public record Ticket(string Issuer, string Subject, string? Username, bool ProviderMfa, bool RememberMe, string BindingHash, string? Amr, string? Email = null);
 
     public static string Hash(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
     private static string Random32() => Base64UrlEncoder.Encode(RandomNumberGenerator.GetBytes(32));
@@ -111,7 +111,7 @@ public class OidcService(IConfiguration config, IHttpClientFactory httpFactory, 
 
     // ── Code exchange + id token validation ─────────────────────────────────
 
-    public record Identity(string Issuer, string Subject, string? Username, string[] Amr);
+    public record Identity(string Issuer, string Subject, string? Username, string[] Amr, string? Email = null);
 
     /// <summary>Exchanges the code and validates the id token (signature, issuer, audience, expiry, nonce).</summary>
     public async Task<Identity> RedeemAsync(string code, Flow flow, CancellationToken ct)
@@ -167,7 +167,8 @@ public class OidcService(IConfiguration config, IHttpClientFactory httpFactory, 
             ?? jwt.Claims.FirstOrDefault(c => c.Type == "email")?.Value
             ?? jwt.Claims.FirstOrDefault(c => c.Type == "name")?.Value;
         var amr = jwt.Claims.Where(c => c.Type == "amr").Select(c => c.Value).ToArray();
-        return new Identity(jwt.Issuer, sub, username, amr);
+        var email = jwt.Claims.FirstOrDefault(c => c.Type == "email")?.Value;
+        return new Identity(jwt.Issuer, sub, username, amr, email);
     }
 
     /// <summary>
