@@ -17,6 +17,12 @@ export const WHATS_NEW_DAYS = 14;
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    date: '2026-12-24',
+    items: [
+      'A simpler sign-in page: choose Login with SSO (when it\'s set up), Login with Passkey or Login with Password. The email and password boxes appear when you pick Login with Password.',
+    ],
+  },
+  {
     date: '2026-12-23',
     items: [
       'If the server restarts or your connection drops while you\'re using the app, you stay signed in: the app says it can\'t reach the server and carries on once it\'s back, instead of sending you to the sign-in page.',

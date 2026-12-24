@@ -15,6 +15,10 @@ export async function resetDemo(request: APIRequestContext) {
 
 export async function signIn(page: Page) {
   await page.goto('/auth/login');
+  // The email + password form opens from its button (it's shown straight away when it's the only way in).
+  const passwordButton = page.getByRole('button', { name: 'Login with Password' });
+  await expect(passwordButton.or(page.getByLabel('Email'))).toBeVisible();
+  if (await passwordButton.isVisible()) await passwordButton.click();
   await page.getByLabel('Email').fill(DEMO_EMAIL);
   await page.getByLabel('Password', { exact: true }).fill(DEMO_PASSWORD);
   await page.getByRole('button', { name: 'Sign In', exact: true }).click();

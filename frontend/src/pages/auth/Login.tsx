@@ -20,12 +20,20 @@ export default function Login() {
   const [submitting, setSubmitting] = useState(false);
   const [demoEmail, setDemoEmail] = useState<string | null>(null);
   const [sso, setSso] = useState<authApi.SsoConfig | null>(null);
+  const [ssoChecked, setSsoChecked] = useState(false);
+  // The email + password form opens from its own button, unless it's the only way in.
+  const [showPassword, setShowPassword] = useState(false);
+  const canPasskey = passkeysSupported();
   const [searchParams] = useSearchParams();
   const ssoError = searchParams.get('sso_error');
 
   const [rememberDays, setRememberDays] = useState(60);
   useEffect(() => { authApi.getSignInOptions().then(o => setRememberDays(o.rememberMeDays)).catch(() => {}); }, []);
-  useEffect(() => { authApi.getSsoConfig().then(c => setSso(c.enabled ? c : null)).catch(() => {}); }, []);
+  useEffect(() => {
+    authApi.getSsoConfig().then(c => setSso(c.enabled ? c : null)).catch(() => {}).finally(() => setSsoChecked(true));
+  }, []);
+  const passwordOnly = ssoChecked && !sso && !canPasskey;
+  const formOpen = showPassword || passwordOnly;
 
   // Coming back from single sign-on without signing in.
   const ssoMessage = !ssoError ? '' : ({
@@ -128,63 +136,77 @@ export default function Login() {
       <div className={styles.card}>
         <h1 className={styles.title}>Money Tracker — Sign In</h1>
         {shownError && <div className={styles.globalError}>{shownError}</div>}
-        {sso && (
-          <>
-            <button type="button" className={styles.btn} onClick={handleSso} disabled={submitting} style={{ marginBottom: 10 }}>
-              Sign in with {sso.displayName}
+
+        {!formOpen && (
+          <div className={styles.methods}>
+            {sso && (
+              <button type="button" className={styles.btn} onClick={handleSso} disabled={submitting}
+                title={`Sign in through ${sso.displayName}`}>
+                Login with SSO
+              </button>
+            )}
+            {canPasskey && (
+              <button type="button" className={styles.btn} onClick={handlePasskeySignIn} disabled={submitting}>
+                Login with Passkey
+              </button>
+            )}
+            <button type="button" className={styles.btn} onClick={() => { setGlobalError(''); setShowPassword(true); }} disabled={submitting}>
+              Login with Password
             </button>
-            {!passkeysSupported() && <div className={styles.divider}>or use your email and password</div>}
-          </>
-        )}
-        {passkeysSupported() && (
-          <>
-            <button type="button" className={styles.btn} onClick={handlePasskeySignIn} disabled={submitting}>
-              Sign in with a passkey
-            </button>
-            <div className={styles.divider}>or use your email and password</div>
-          </>
-        )}
-        <form onSubmit={handleSubmit} noValidate>
-          <div className={styles.field}>
-            <label className={styles.label} htmlFor="email">Email</label>
-            <input
-              id="email"
-              type="email"
-              className={styles.input}
-              value={email}
-              onChange={e => setEmail(e.target.value)}
-              autoComplete="email"
-              autoFocus
-            />
-            {emailError && <div className={styles.error}>{emailError}</div>}
           </div>
-          <div className={styles.field}>
-            <label className={styles.label} htmlFor="password">Password</label>
-            <input
-              id="password"
-              type="password"
-              className={styles.input}
-              value={password}
-              onChange={e => setPassword(e.target.value)}
-              autoComplete="current-password"
-            />
-            {passwordError && <div className={styles.error}>{passwordError}</div>}
-          </div>
-          <div className={styles.rememberRow}>
-            <label className={styles.rememberLabel}>
+        )}
+
+        {formOpen && (
+          <form onSubmit={handleSubmit} noValidate>
+            <div className={styles.field}>
+              <label className={styles.label} htmlFor="email">Email</label>
               <input
-                type="checkbox"
-                checked={rememberMe}
-                onChange={e => setRememberMe(e.target.checked)}
-                className={styles.rememberCheck}
+                id="email"
+                type="email"
+                className={styles.input}
+                value={email}
+                onChange={e => setEmail(e.target.value)}
+                autoComplete="email"
+                autoFocus
               />
-              Remember me for {rememberDays % 30 === 0 && rememberDays >= 60 ? `${rememberDays / 30} months` : `${rememberDays} days`}
-            </label>
-          </div>
-          <button type="submit" className={styles.btn} disabled={submitting}>
-            {submitting ? 'Signing in…' : 'Sign In'}
-          </button>
-        </form>
+              {emailError && <div className={styles.error}>{emailError}</div>}
+            </div>
+            <div className={styles.field}>
+              <label className={styles.label} htmlFor="password">Password</label>
+              <input
+                id="password"
+                type="password"
+                className={styles.input}
+                value={password}
+                onChange={e => setPassword(e.target.value)}
+                autoComplete="current-password"
+              />
+              {passwordError && <div className={styles.error}>{passwordError}</div>}
+            </div>
+            <button type="submit" className={styles.btn} disabled={submitting}>
+              {submitting ? 'Signing in…' : 'Sign In'}
+            </button>
+            {!passwordOnly && (
+              <button type="button" className={styles.linkBtn} style={{ display: 'block', margin: '10px auto 0' }}
+                onClick={() => { setShowPassword(false); setEmailError(''); setPasswordError(''); setGlobalError(''); }}>
+                ‹ Other ways to sign in
+              </button>
+            )}
+          </form>
+        )}
+
+        <div className={styles.rememberRow} style={{ justifyContent: 'center', marginTop: 14 }}>
+          <label className={styles.rememberLabel}>
+            <input
+              type="checkbox"
+              checked={rememberMe}
+              onChange={e => setRememberMe(e.target.checked)}
+              className={styles.rememberCheck}
+            />
+            Remember me for {rememberDays % 30 === 0 && rememberDays >= 60 ? `${rememberDays / 30} months` : `${rememberDays} days`}
+          </label>
+        </div>
+
         <div className={styles.link}>
           Don't have an account? <Link to="/auth/register">Register</Link>
         </div>

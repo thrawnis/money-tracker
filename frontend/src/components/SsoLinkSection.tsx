@@ -7,7 +7,7 @@ import styles from '../pages/Settings.module.css';
 
 /**
  * Settings → Security: link an account at the single sign-on provider (e.g.
- * Authelia) so its "Sign in with …" button works for this account. Hidden
+ * Authelia) so the "Login with SSO" button works for this account. Hidden
  * when the server has no provider set up.
  */
 export default function SsoLinkSection() {
@@ -63,7 +63,7 @@ export default function SsoLinkSection() {
     <div className={styles.prefGroup}>
       <p className={styles.prefGroupTitle}>Single sign-on ({name})</p>
       <p className={styles.hint} style={{ marginBottom: 8 }}>
-        Link your {name} account to use "Sign in with {name}" on the sign-in page. If {name} checked two
+        Link your {name} account to use "Login with SSO" on the sign-in page. If {name} checked two
         factors, you're signed straight in; otherwise Money Tracker still asks for your passkey or code.
         Your email and password keep working too.
       </p>
@@ -84,7 +84,7 @@ export default function SsoLinkSection() {
                     style={{ color: 'var(--c-cc0000)' }}
                     disabled={busy}
                     onClick={async () => {
-                      if (await confirmDialog(`Unlink ${l.displayName || 'this account'}? "Sign in with ${name}" will stop working for this account.`,
+                      if (await confirmDialog(`Unlink ${l.displayName || 'this account'}? "Login with SSO" will stop working for this account.`,
                         { confirmLabel: 'Unlink', danger: true })) setPending({ kind: 'unlink', link: l });
                     }}
                   >Unlink</button>
