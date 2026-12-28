@@ -1,4 +1,5 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { createPortal } from 'react-dom';
 import type { Payee } from '../types';
 import styles from './TransactionForm.module.css';
 import { matchesWildcard } from '../utils/wildcard';
@@ -38,6 +39,31 @@ export default function PayeeResolveInput({ rawText, payees, suggestions, value,
   const [highlight, setHighlight] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const text = draft ?? shown;
+
+  // The list floats above the page (fixed, in a portal) so the review table's
+  // scrolling box and the tables below can't cut it off. It sits under the
+  // box, or above it when there isn't room below, and follows it on scroll.
+  const [place, setPlace] = useState<CSSProperties | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    const update = () => {
+      const r = inputRef.current?.getBoundingClientRect();
+      if (!r) return;
+      const below = window.innerHeight - r.bottom - 8;
+      const above = r.top - 8;
+      const up = below < 180 && above > below;
+      setPlace({
+        position: 'fixed', left: r.left, width: Math.max(r.width, 260), zIndex: 1500,
+        maxHeight: Math.max(120, Math.min(320, up ? above : below)), overflowY: 'auto',
+        ...(up ? { top: 'auto', bottom: window.innerHeight - r.top, borderTop: '1px solid var(--c-b0b0b0)' } : { top: r.bottom }),
+        right: 'auto',
+      });
+    };
+    update();
+    window.addEventListener('scroll', update, true);
+    window.addEventListener('resize', update);
+    return () => { window.removeEventListener('scroll', update, true); window.removeEventListener('resize', update); };
+  }, [open]);
 
   const options = useMemo<Option[]>(() => {
     const q = (draft ?? '').trim();
@@ -105,8 +131,8 @@ export default function PayeeResolveInput({ rawText, payees, suggestions, value,
         onKeyDown={onKeyDown}
         autoComplete="off"
       />
-      {open && (
-        <ul className={styles.suggestions} style={{ zIndex: 5 }}>
+      {open && place && createPortal(
+        <ul className={styles.suggestions} style={place}>
           {options.map((o, i) => (
             <li
               key={o.kind === 'existing' ? `p${o.payee.id}` : o.kind}
@@ -117,7 +143,8 @@ export default function PayeeResolveInput({ rawText, payees, suggestions, value,
               {optionLabel(o)}
             </li>
           ))}
-        </ul>
+        </ul>,
+        document.body,
       )}
     </div>
   );

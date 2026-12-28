@@ -38,6 +38,8 @@ export default function AiSettings() {
   const [busy, setBusy] = useState<'save' | 'test' | null>(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  // The connection test's answer, shown next to its button.
+  const [testResult, setTestResult] = useState<{ ok: boolean; text: string } | null>(null);
 
   const apply = (s: Settings) => { setSaved(s); setEnabled(s.enabled); setShare(s.share); setAllowProposals(s.allowProposals); };
   useEffect(() => { getAiSettings().then(apply).catch(() => setError('Failed to load the AI assistant settings.')); }, []);
@@ -61,10 +63,10 @@ export default function AiSettings() {
   };
 
   const test = async () => {
-    setError(''); setNotice('');
+    setTestResult(null);
     setBusy('test');
-    try { setNotice((await testAiServer()).message); }
-    catch (err) { setError(msg(err, 'The test failed.')); }
+    try { const r = await testAiServer(); setTestResult({ ok: r.ok !== false, text: r.message }); }
+    catch (err) { setTestResult({ ok: false, text: msg(err, 'The test failed.') }); }
     finally { setBusy(null); }
   };
 
@@ -76,16 +78,23 @@ export default function AiSettings() {
       </p>
 
       <div className={styles.prefGroup}>
-        <p className={styles.prefGroupTitle}>AI server</p>
+        <p className={styles.prefGroupTitle}>AI Assistant</p>
         {server ? (
           <>
             <p className={styles.hint} style={{ margin: '0 0 8px' }}>
               <strong>{server.model}</strong> on {server.host} ({PROVIDERS[server.provider] ?? server.provider}).
               Set by whoever runs Money Tracker, in the server's <code>.env</code> file.
             </p>
-            <button className={styles.btnSecondary} onClick={test} disabled={busy !== null}>
-              {busy === 'test' ? 'Testing…' : 'Test connection'}
-            </button>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+              <button className={styles.btnSecondary} onClick={test} disabled={busy !== null}>
+                {busy === 'test' ? 'Testing…' : 'Test connection'}
+              </button>
+              {testResult && (
+                <span role="status" style={{ fontSize: 13, color: testResult.ok ? 'var(--c-006600)' : 'var(--c-cc0000)' }}>
+                  {testResult.ok ? '✓ ' : '✗ '}{testResult.text}
+                </span>
+              )}
+            </div>
           </>
         ) : (
           <p className={styles.hint} style={{ margin: 0 }}>
@@ -93,12 +102,11 @@ export default function AiSettings() {
             can set one up in the server's <code>.env</code> file (AI_PROVIDER, AI_BASE_URL, AI_API_KEY, AI_MODEL).
           </p>
         )}
-      </div>
-
-      <div className={styles.prefGroup}>
-        <Check checked={enabled} onChange={setEnabled} disabled={!server && !saved.enabled}>
-          <strong>Turn on the AI assistant</strong>
-        </Check>
+        <div style={{ marginTop: 10 }}>
+          <Check checked={enabled} onChange={setEnabled} disabled={!server && !saved.enabled}>
+            <strong>Turn on the AI assistant</strong>
+          </Check>
+        </div>
       </div>
 
       <div className={styles.prefGroup}>

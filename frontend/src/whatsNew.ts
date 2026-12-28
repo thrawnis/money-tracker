@@ -17,6 +17,13 @@ export const WHATS_NEW_DAYS = 14;
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    date: '2026-12-28',
+    items: [
+      'Fixed: when reviewing an import or bank sync, the "Resolve to" payee list could be hidden behind the transactions below it. It now always shows in full.',
+      'Settings → AI Assistant: the result of "Test connection" now appears right next to the button, and "Turn on the AI assistant" is in the same box.',
+    ],
+  },
+  {
     date: '2026-12-24',
     items: [
       'A simpler sign-in page: choose SSO (when it\'s set up), Passkey or Password. The email and password boxes appear when you pick Password.',
