@@ -192,6 +192,14 @@ export default function AccountRegister() {
     setShowSplits(on);
     try { localStorage.setItem(SHOW_SPLITS_KEY, String(on)); } catch { /* just for this visit */ }
   };
+  // Tint transactions that came in through bank sync (off unless turned on; remembered per browser).
+  const [markSynced, setMarkSynced] = useState(() => {
+    try { return localStorage.getItem('mt.registerMarkSynced') === 'true'; } catch { return false; }
+  });
+  const toggleMarkSynced = (on: boolean) => {
+    setMarkSynced(on);
+    try { localStorage.setItem('mt.registerMarkSynced', String(on)); } catch { /* just for this visit */ }
+  };
   // Seeded from the user's saved preference (Settings → Preferences) below;
   // 31 is the built-in default until that loads or if none was ever set.
   const [futureDays, setFutureDays] = useState(31);
@@ -1188,7 +1196,8 @@ export default function AccountRegister() {
     <Fragment key={tx.id}>
     <tr
       ref={el => { if (el) rowRefs.current.set(tx.id, el); else rowRefs.current.delete(tx.id); }}
-      className={`${styles.txRow} ${styles.txRowClickable} ${(tx.postDate ?? tx.date) > today ? styles.txRowFuture : ''} ${highlightTxId === tx.id ? styles.txRowHighlight : ''} ${editingTx?.id === tx.id ? styles.txRowSelected : ''} ${tx.isVoided ? styles.txRowVoided : ''}`}
+      className={`${styles.txRow} ${styles.txRowClickable} ${(tx.postDate ?? tx.date) > today ? styles.txRowFuture : ''} ${highlightTxId === tx.id ? styles.txRowHighlight : ''} ${editingTx?.id === tx.id ? styles.txRowSelected : ''} ${tx.isVoided ? styles.txRowVoided : ''} ${markSynced && tx.imported?.source === 'Bank sync' ? styles.txRowSynced : ''}`}
+      title={markSynced && tx.imported?.source === 'Bank sync' ? 'Came in through bank sync' : undefined}
       onClick={() => handleEdit(tx)}
       onContextMenu={e => { e.preventDefault(); setContextMenu({ x: e.clientX, y: e.clientY, tx }); }}
     >
@@ -1696,6 +1705,17 @@ export default function AccountRegister() {
                 </label>
                 <p className={styles.settingsHint}>
                   Lists each split's category, memo and amount under the transaction.
+                </p>
+                <label className={styles.settingsRow}>
+                  <input
+                    type="checkbox"
+                    checked={markSynced}
+                    onChange={e => toggleMarkSynced(e.target.checked)}
+                  />
+                  Highlight bank-synced transactions
+                </label>
+                <p className={styles.settingsHint}>
+                  Gives transactions that came in through bank sync a light tint and a mark at the left edge.
                 </p>
                 <p className={styles.settingsHint}>
                   "Days ahead" is set in Settings → Preferences.

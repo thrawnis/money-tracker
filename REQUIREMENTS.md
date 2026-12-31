@@ -138,6 +138,9 @@ Update this file whenever requirements change or new features are defined.
 
 - **Split details in the register**: by default each split transaction is followed by one muted line per split (smaller grey italic text on a light grey band, with a ├/└ tree connector) showing the split's category, memo and amount in those columns — no checkbox, balance or status. Clicking a line opens the transaction. On phones the category and memo show under the payee column. "Show split details" in the register's ⚙ menu turns it off; the choice is remembered in the browser for all registers.
 
+- **Source** in the transaction details panel: "Bank sync" or "Imported from <file name>" (from the as-imported details, with what the bank/file said and when it came in), "Added automatically for a loan payment", "Created from a recurring bill or transaction", else "Entered by hand" (also shown for transactions imported before as-imported details were kept)
+- **Highlight bank-synced transactions** (register ⚙ menu; off by default, remembered per browser): rows whose as-imported source is bank sync get a light tint and a thin mark at the left edge
+
 ## Transfers
 
 - Transfer moves money between two of the user's accounts

@@ -5,6 +5,8 @@ import type { Account, Transaction } from '../types';
 import TransactionForm, { type SplitInput } from './TransactionForm';
 import styles from './TransactionDetailPanel.module.css';
 import { confirmDialog } from '../utils/dialogs';
+import { formatDateTime } from '../utils/timezone';
+import { useAuth } from '../contexts/auth-context';
 
 interface Props {
   accountId: number;
@@ -26,8 +28,17 @@ function formatDate(d: string) {
   return new Date(d + 'T00:00:00').toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
 }
 
+/** Where a transaction came from, in plain words. */
+function sourceLabel(tx: Transaction): string {
+  if (tx.imported) return tx.imported.source === 'Bank sync' ? 'Bank sync' : `Imported from ${tx.imported.source || 'a file'}`;
+  if (tx.loanChargeKind) return `Added automatically for a loan payment (${tx.loanChargeKind})`;
+  if (tx.scheduledTransactionId != null) return 'Created from a recurring bill or transaction';
+  return 'Entered by hand';
+}
+
 export default function TransactionDetailPanel({ accountId, transactionId, accountName, accounts, onClose, onChanged, onDirtyChange }: Props) {
   const navigate = useNavigate();
+  const { user } = useAuth();
   const [tx, setTx] = useState<Transaction | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -191,6 +202,22 @@ export default function TransactionDetailPanel({ accountId, transactionId, accou
                 <span className={styles.label}>Amount</span>
                 <span className={`${styles.amount} ${tx.amount < 0 ? styles.debit : styles.credit}`}>
                   {formatCurrency(tx.amount)}
+                </span>
+              </div>
+
+              <div className={styles.field}>
+                <span className={styles.label}>Source</span>
+                <span title={!tx.imported ? 'Transactions brought in before Money Tracker started keeping import details also show this.' : undefined}>
+                  {sourceLabel(tx)}
+                  {tx.imported && (
+                    <span className={styles.sourceDetail} title="What the bank or file said when this came in, kept unchanged">
+                      As received: <strong>{tx.imported.payee || '(no payee)'}</strong>
+                      {tx.imported.date && <> · {tx.imported.date}</>}
+                      {tx.imported.amount != null && <> · {tx.imported.amount.toFixed(2)}</>}
+                      {tx.imported.memo && <> · “{tx.imported.memo}”</>}
+                      {tx.imported.at && <><br />Brought in {formatDateTime(tx.imported.at, user?.timeZoneId)}</>}
+                    </span>
+                  )}
                 </span>
               </div>
 

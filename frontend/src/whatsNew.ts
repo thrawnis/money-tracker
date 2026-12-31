@@ -17,6 +17,13 @@ export const WHATS_NEW_DAYS = 14;
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    date: '2026-12-31',
+    items: [
+      'Transaction details now show where a transaction came from: Bank sync, Imported from a file (with the file name), Created from a recurring bill, or Entered by hand, plus what the bank or file originally said.',
+      'Register: a new "Highlight bank-synced transactions" option in the ⚙ menu gives transactions that came in through bank sync a light tint. It\'s off unless you turn it on, and your browser remembers the choice.',
+    ],
+  },
+  {
     date: '2026-12-28',
     items: [
       'Fixed: when reviewing an import or bank sync, the "Resolve to" payee list could be hidden behind the transactions below it. It now always shows in full.',

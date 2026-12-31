@@ -719,3 +719,7 @@
 @media (max-width: 768px) {
   .tagList { display: flex; margin: 2px 0 0; }
 }
+
+/* "Highlight bank-synced transactions" (register ⚙): a light tint and a thin mark at the left. */
+.txRowSynced td { background: color-mix(in srgb, var(--c-1a5c99, #1a5c99) 5%, transparent); }
+.txRowSynced td:first-child { box-shadow: inset 3px 0 0 color-mix(in srgb, var(--c-1a5c99, #1a5c99) 55%, transparent); }
