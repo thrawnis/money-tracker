@@ -203,7 +203,7 @@
 @media (max-width: 600px) {
   .colWide { display: none; }
   .mobileSub { display: block; font-size: 11px; color: var(--c-777777); margin-top: 2px; }
-  .rowActions { grid-template-columns: 1fr; }
+  .rowActions { grid-template-columns: 1fr 1fr; }
   .hint { display: none; }
   .inlineEdit { flex-wrap: wrap; }
 }
@@ -212,4 +212,9 @@
 .noticeMsg {
   margin-bottom: 12px; padding: 8px 12px; border-radius: 4px; font-size: 14px;
   background: color-mix(in srgb, var(--c-27ae60) 12%, transparent); color: var(--c-1a7a40);
+}
+
+@media (pointer: coarse) {
+  .btnSm, .btnSmDelete, .btnSmSecondary { min-height: 40px; }
+  .btnPrimary, .btnSecondary { min-height: 44px; }
 }

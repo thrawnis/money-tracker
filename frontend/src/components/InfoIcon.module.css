@@ -49,3 +49,9 @@
   border-left: 1px solid var(--c-c8d8e8);
   border-top: 1px solid var(--c-c8d8e8);
 }
+
+/* Touch screens: a bigger invisible tap area around the small ⓘ, without making rows taller. */
+@media (pointer: coarse) {
+  .icon { position: relative; min-height: 0; }
+  .icon::after { content: ''; position: absolute; inset: -14px; }
+}

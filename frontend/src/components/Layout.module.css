@@ -210,7 +210,10 @@
 .mobileBar { display: none; }
 .backButton { display: none; }
 
-@media (max-width: 768px) {
+/* Phones and tablets in portrait: the menu slides out from the ☰ button, so
+   pages get the full width (an iPad's 810px can't fit the register beside a
+   210px sidebar). Page layouts themselves still switch at 768px. */
+@media (max-width: 1024px) {
   .hamburger {
     display: flex;
     top: calc(10px + env(safe-area-inset-top));
@@ -295,4 +298,24 @@
     padding-left: env(safe-area-inset-left);
     box-sizing: border-box;
   }
+}
+
+@media (max-width: 1024px) {
+  /* The ☰ button sits over the menu's top-left corner: keep the title clear of it. */
+  .logo {
+    min-height: calc(56px + env(safe-area-inset-top));
+    box-sizing: border-box;
+    padding-left: 62px;
+    white-space: nowrap;
+  }
+  .logo::before { display: none; }
+}
+
+/* Touch screens: menu items and footer buttons big enough to tap (44px). */
+@media (pointer: coarse) {
+  .navItem { display: flex; align-items: center; min-height: 44px; padding-top: 0; padding-bottom: 0; }
+  .logoutBtn { min-height: 44px; }
+  .shortcutsBtn { min-height: 40px; }
+  /* No keyboard to use shortcuts with. */
+  .keyboardOnly { display: none !important; }
 }

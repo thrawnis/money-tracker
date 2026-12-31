@@ -276,6 +276,36 @@ export default function Reports() {
     <div className={styles.page}>
       <div className={styles.layout}>
 
+        {/* ── Phones: pick the report from a drop-down (the list filled the screen) ── */}
+        <label className={styles.mobilePicker}>
+          <span className={styles.controlLabel}>Report</span>
+          <select
+            value={reportKey}
+            onChange={e => {
+              const v = e.target.value;
+              if (v === 'monthly' || v === 'category') selectReportType(v);
+              else if (v.startsWith('saved-')) { const r = savedReports.find(x => `saved-${x.id}` === v); if (r) loadSavedReport(r); }
+              else { setSpecial(v as SpecialReport); setActiveSavedId(null); }
+            }}
+          >
+            <optgroup label="Report types">
+              <option value="monthly">📊 Monthly Income/Expense</option>
+              <option value="category">🏷️ Transactions by Category</option>
+              <option value="balances">📈 Balances Over Time</option>
+              <option value="trends">📉 Spending Trends</option>
+              <option value="forecast">🔮 Cash-Flow Forecast</option>
+              <option value="tags">🔖 Tags</option>
+              <option value="tax">🧾 Tax Year Summary</option>
+              <option value="subscriptions">🔁 Subscriptions</option>
+            </optgroup>
+            {savedReports.length > 0 && (
+              <optgroup label="Saved reports">
+                {savedReports.map(r => <option key={r.id} value={`saved-${r.id}`}>{r.type === 'monthly' ? '📊' : '🏷️'} {r.name}</option>)}
+              </optgroup>
+            )}
+          </select>
+        </label>
+
         {/* ── Left sidebar list ── */}
         <div className={styles.sidebar}>
           <div className={styles.sidebarSection}>

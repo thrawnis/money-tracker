@@ -123,7 +123,7 @@ export default function Layout({ onLogout }: Props) {
             What's New
           </NavLink>
           <button
-            className={styles.shortcutsBtn}
+            className={`${styles.shortcutsBtn} ${styles.keyboardOnly}`}
             onClick={() => { setShowShortcuts(true); closeSidebar(); }}
           >
             Keyboard Shortcuts

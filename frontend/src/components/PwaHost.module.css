@@ -79,3 +79,8 @@
   background: var(--c-003366); color: #fff; font-size: 15px; font-weight: 600; cursor: pointer;
 }
 .primaryBtn:disabled { opacity: 0.7; cursor: default; }
+
+@media (pointer: coarse) {
+  .toastClose { width: 44px; height: 44px; }
+  .toastBtn { min-height: 40px; }
+}

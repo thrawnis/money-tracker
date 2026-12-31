@@ -1,0 +1,16 @@
+/* Phones: each account is a card of label / value lines instead of a wide table. */
+@media (max-width: 768px) {
+  .cards thead { display: none; }
+  .cards, .cards tbody, .cards tr, .cards td { display: block; width: 100%; box-sizing: border-box; }
+  .cards tr { padding: 10px 12px; border-bottom: 1px solid var(--c-d8dee3, #d8dee3); }
+  .cards td { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0 !important; border: none !important; text-align: right !important; }
+  .cards td::before { content: attr(data-label); font-weight: 600; color: var(--c-555555, #555); text-align: left; flex: 0 0 auto; }
+  .cards td:first-child { display: block; text-align: left !important; font-weight: 600; padding-bottom: 6px !important; }
+  .cards td:first-child::before, .cards td[data-label=""]::before { content: none; }
+  .cards td[data-label=""] > div { flex-direction: row !important; flex-wrap: wrap; width: 100%; }
+  .cards td[data-label=""] button { flex: 1 1 auto; }
+}
+@media (max-width: 768px) {
+  .cards td { flex-wrap: wrap; }
+  .cards td > div { flex-basis: 100%; text-align: right; }
+}

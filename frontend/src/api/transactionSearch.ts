@@ -12,6 +12,8 @@ export interface SearchTransaction {
   memo?: string;
   amount: number;
   status: string;
+  /** Set on a transfer: the other account. */
+  transferAccountName?: string | null;
 }
 
 export interface SearchResult {

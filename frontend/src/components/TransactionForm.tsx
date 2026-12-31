@@ -640,7 +640,7 @@ export default function TransactionForm({ accountId: _accountId, accounts, initi
               onClick={() => setShowPostDate(s => !s)}
               title="Post Date: the date this transaction settled or posted to your bank/credit card statement, which is often 1–3 days after the transaction date."
             >
-              {showPostDate ? '📅−' : '📅+'}
+              {showPostDate ? '− post date' : '+ post date'}
             </button>
           </label>
           <input
@@ -734,7 +734,7 @@ export default function TransactionForm({ accountId: _accountId, accounts, initi
                   onClick={toggleSplit}
                   title={isSplit ? 'Use a single category' : 'Split across multiple categories'}
                 >
-                  {isSplit ? '⛙−' : '⛙+'}
+                  {isSplit ? 'one category' : 'split'}
                 </button>
               </label>
               {isSplit ? (

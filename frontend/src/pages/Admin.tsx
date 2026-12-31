@@ -9,6 +9,7 @@ import {
   type AdminUser, type AdminJobs,
 } from '../api/admin';
 import styles from './Reports.module.css';
+import adminStyles from './Admin.module.css';
 
 const when = (d: string | null) => d ? new Date(d).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : '—';
 const day = (d: string | null) => d ? new Date(d.length === 10 ? d + 'T00:00:00' : d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '—';
@@ -101,7 +102,7 @@ export default function Admin() {
         </div>
         {users === null ? <p>Loading…</p> : (
           <div className={styles.tableWrapper}>
-            <table className={styles.reportTable}>
+            <table className={`${styles.reportTable} ${adminStyles.cards}`}>
               <thead>
                 <tr>
                   <th>Email</th><th>Status</th><th>Second factor</th><th>Last seen</th><th className={styles.right}>Accounts / transactions</th>
@@ -117,22 +118,22 @@ export default function Admin() {
                         {[u.isAdmin && 'admin', u.isMe && 'you', u.isDemo && 'demo', !u.emailConfirmed && 'email not verified', `since ${day(u.createdAt)}`].filter(Boolean).join(' · ')}
                       </div>
                     </td>
-                    <td>
+                    <td data-label="Status">
                       {u.locked ? <span className={styles.negative}>Locked</span>
                         : u.lockedOutUntil ? <span className={styles.negative}>Too many tries until {when(u.lockedOutUntil)}</span>
                         : 'Active'}
                       <div style={{ fontSize: 12, opacity: 0.75 }}>{u.activeSessions} signed-in device(s)</div>
                     </td>
-                    <td>
+                    <td data-label="Second factor">
                       {!u.mfaEnrolled ? <span className={styles.negative}>None</span>
                         : [u.passkeys > 0 && `${u.passkeys} passkey${u.passkeys === 1 ? '' : 's'}`, u.totp && 'authenticator app', u.sso && 'SSO linked'].filter(Boolean).join(', ') || 'On'}
                     </td>
-                    <td>{when(u.lastSeen)}</td>
-                    <td className={styles.right}>{u.accounts} / {u.transactions}</td>
-                    <td>{u.backupError ? <span className={styles.negative} title={u.backupError}>Failing</span> : day(u.lastBackupOn)}</td>
-                    <td>{u.drillAt === null ? '—' : u.drillError ? <span className={styles.negative} title={u.drillError}>Failed {day(u.drillAt)}</span> : `OK ${day(u.drillAt)}`}</td>
-                    <td>{u.lastBankSync === null ? '—' : <>{day(u.lastBankSync)}{u.bankSyncProblems && <span className={styles.negative}> · problems</span>}</>}</td>
-                    <td>
+                    <td data-label="Last seen">{when(u.lastSeen)}</td>
+                    <td data-label="Accounts / transactions" className={styles.right}>{u.accounts} / {u.transactions}</td>
+                    <td data-label="Backup">{u.backupError ? <span className={styles.negative} title={u.backupError}>Failing</span> : day(u.lastBackupOn)}</td>
+                    <td data-label="Backup check">{u.drillAt === null ? '—' : u.drillError ? <span className={styles.negative} title={u.drillError}>Failed {day(u.drillAt)}</span> : `OK ${day(u.drillAt)}`}</td>
+                    <td data-label="Bank sync">{u.lastBankSync === null ? '—' : <>{day(u.lastBankSync)}{u.bankSyncProblems && <span className={styles.negative}> · problems</span>}</>}</td>
+                    <td data-label="">
                       {!u.isMe && (
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 4, alignItems: 'stretch' }}>
                           {u.locked

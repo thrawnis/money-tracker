@@ -3,7 +3,8 @@
   display: flex;
   flex-direction: column;
   height: 100%;
-  overflow: hidden;
+  /* The whole page scrolls (categories, then tags), not a box inside it. */
+  overflow-y: auto;
   box-sizing: border-box;
   animation: fadeUp 0.18s ease both;
 }
@@ -53,8 +54,7 @@
 /* ── List ── */
 
 .list {
-  flex: 1;
-  overflow-y: auto;
+  flex: none;
 }
 
 .categoryGroup {
@@ -268,3 +268,11 @@
 }
 
 .taxToggle { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; color: var(--c-555555, #555); margin-right: 6px; cursor: pointer; white-space: nowrap; }
+
+/* Touch screens: row buttons and the Tax tick big enough to tap. */
+@media (pointer: coarse) {
+  .btnSm, .btnSmSecondary, .btnSmAdd, .btnSmDelete { min-height: 40px; padding-left: 14px; padding-right: 14px; }
+  .taxToggle { min-height: 40px; padding-right: 4px; }
+  .btnPrimary, .btnSecondary { min-height: 44px; }
+  .input, .select { min-height: 40px; }
+}

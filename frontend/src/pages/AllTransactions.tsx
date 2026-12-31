@@ -311,7 +311,7 @@ export default function AllTransactions() {
                 <td className={styles.noWrap}>{formatDate(tx.date)}</td>
                 <td className={`${styles.accountCell} ${styles.colWide}`}>{tx.accountName}</td>
                 <td>
-                  {tx.payee ?? '—'}
+                  {tx.payee ?? (tx.transferAccountName ? <em>{tx.amount < 0 ? `Transfer → ${tx.transferAccountName}` : `Transfer ← ${tx.transferAccountName}`}</em> : '—')}
                   {/* On phones the account and category columns are hidden; show them here. */}
                   <span className={styles.mobileSub}>
                     {tx.accountName}{(tx.splitCount || tx.category) && <> · {tx.splitCount ? `Split (${tx.splitCount})` : tx.category}</>}

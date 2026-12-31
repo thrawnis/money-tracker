@@ -723,3 +723,32 @@
 /* "Highlight bank-synced transactions" (register ⚙): a light tint and a thin mark at the left. */
 .txRowSynced td { background: color-mix(in srgb, var(--c-1a5c99, #1a5c99) 5%, transparent); }
 .txRowSynced td:first-child { box-shadow: inset 3px 0 0 color-mix(in srgb, var(--c-1a5c99, #1a5c99) 55%, transparent); }
+
+/* Phones: the header buttons fill tidy rows — New + Scan, then Reconcile, Filters
+   and ⚙ — with the date to jump to on its own full-width row. */
+@media (max-width: 768px) {
+  .headerActions > button { flex: 1 1 auto; }
+  .headerActions > .settingsDropdown { flex: 0 0 auto; }
+  .headerActions > .settingsDropdown > button { min-width: 44px; }
+  .jumpToDate { order: 10; flex: 1 1 100%; }
+  .jumpToDate input { flex: 1; width: 100%; }
+}
+
+/* Touch screens: buttons, the status circle and the ⋯ menu big enough to tap. */
+@media (pointer: coarse) {
+  .btnPrimary, .btnSecondary { min-height: 40px; }
+  .jumpToDate input { min-height: 40px; }
+  .statusUncleared, .statusCleared, .statusReconciled { padding: 10px; }
+  .btnActionsToggle { min-width: 40px; min-height: 40px; font-size: 18px; }
+  .selectCol input[type=checkbox] { width: 20px; height: 20px; }
+}
+@media (pointer: coarse) {
+  .settingsRow { min-height: 40px; }
+  .settingsAction { min-height: 44px; }
+  .dropdownEdit, .dropdownDelete, .dropdownGoto { min-height: 44px; }
+}
+
+/* Desktop/tablet: keep the recurring ↻ mark and the date on one line. */
+@media (min-width: 769px) {
+  .txRow td:nth-child(2), .futureTxRow td:nth-child(2) { white-space: nowrap; }
+}

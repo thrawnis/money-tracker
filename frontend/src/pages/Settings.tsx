@@ -279,11 +279,6 @@ function PreferencesTab() {
 
   return (
     <div className={styles.tabSection}>
-      <p className={styles.hint}>
-        Choose the sort field and direction the account register uses when you first open it. Manually changing
-        the sort while viewing a register only applies for that visit — it doesn't change this default.
-      </p>
-
       {error && <div className={styles.error}>{error}</div>}
 
       <div className={styles.prefGroup}>
@@ -1314,6 +1309,10 @@ export default function Settings() {
   const tabParam = searchParams.get('tab') as Tab | null;
   const tab: Tab = tabParam && TABS.includes(tabParam) ? tabParam : 'preferences';
   const setTab = (t: Tab) => setSearchParams({ tab: t }, { replace: true });
+  // On phones the tab row scrolls sideways: keep the open tab in view.
+  useEffect(() => {
+    document.querySelector(`.${styles.tabActive}`)?.scrollIntoView({ block: 'nearest', inline: 'center' });
+  }, [tab]);
 
   return (
     <div className={styles.page}>

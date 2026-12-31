@@ -1251,7 +1251,7 @@ export default function AccountRegister() {
         )}
         {/* On phones the Category column is hidden; show it under the payee. */}
         {!tx.transferTransactionId && (
-          <span className={styles.mobileSub}>{getCategoryLabel(tx, categories) || 'No category'}</span>
+          <span className={styles.mobileSub}>{(getCategoryLabel(tx, categories) || 'No category').replace(/:/g, ':\u200B')}</span>
         )}
       </td>
       <td className={styles.colCategory}>
@@ -1535,7 +1535,7 @@ export default function AccountRegister() {
             ?? (bill.transferAccountId
               ? <span className={styles.transferLabel}>Transfer → {allAccounts.find(a => a.id === bill.transferAccountId)?.name ?? 'account'}</span>
               : (bill.name || '—'))}
-          {!bill.transferAccountId && <span className={styles.mobileSub}>{getBillCategoryLabel(bill, categories) || 'No category'}</span>}
+          {!bill.transferAccountId && <span className={styles.mobileSub}>{(getBillCategoryLabel(bill, categories) || 'No category').replace(/:/g, ':\u200B')}</span>}
         </td>
         <td className={styles.colCategory}>
           {!bill.categoryId && bill.transferAccountId
@@ -1902,9 +1902,9 @@ export default function AccountRegister() {
               </th>
               <th className={`${styles.right} ${styles.colBalance}`}>Balance</th>
               <th className={styles.sortable} onClick={() => handleSort('status')} title="Status">
-                <span className={styles.statusLabel}>Status</span>{sortBy === 'status'
+                <span className={styles.statusLabel}>Status{sortBy === 'status'
                   ? <span className={styles.sortActive}>{sortDir === 'desc' ? ' ▼' : ' ▲'}</span>
-                  : <span className={styles.sortIdle}> ⇅</span>}
+                  : <span className={styles.sortIdle}> ⇅</span>}</span>
               </th>
               <th></th>
             </tr>

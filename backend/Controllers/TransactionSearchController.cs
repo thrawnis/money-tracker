@@ -89,6 +89,7 @@ public class TransactionSearchController(
         }
 
         var total = loaded.Count;
+        var transferNames = await db.Accounts.Where(a => a.UserId == userId).ToDictionaryAsync(a => a.Id, a => a.Name);
         var items = loaded
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
@@ -105,6 +106,8 @@ public class TransactionSearchController(
                 memo        = encryption.Decrypt(t.MemoEncrypted, dek),
                 amount      = t.Amount,
                 status      = t.Status,
+                // Transfers have no payee: say which account the money went to / came from.
+                transferAccountName = t.TransferAccountId is int ta ? transferNames.GetValueOrDefault(ta) : null,
             })
             .ToList();
 

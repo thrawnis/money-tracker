@@ -16,3 +16,9 @@
   font-size: 15px; line-height: 1; padding: 0 4px;
 }
 .input { flex: 1; min-width: 110px; border: none; outline: none; background: transparent; font: inherit; color: inherit; padding: 4px 2px; }
+
+@media (pointer: coarse) {
+  .remove { position: relative; min-height: 0; }
+  .remove::after { content: ''; position: absolute; inset: -12px -8px; }
+  .input { min-height: 36px; }
+}

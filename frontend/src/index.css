@@ -70,8 +70,9 @@ a {
   cursor: not-allowed;
 }
 
-/* Prevent iOS auto-zoom on input focus (requires font-size >= 16px) */
-@media (max-width: 768px) {
+/* Prevent iOS auto-zoom on input focus (requires font-size >= 16px) — on
+   phones and on any touch screen (tablets are wider than 768px). */
+@media (max-width: 768px), (pointer: coarse) {
   input, select, textarea {
     font-size: 16px !important;
   }
@@ -96,4 +97,14 @@ a {
   background-size: 800px 100%;
   animation: shimmer 1.4s infinite;
   border-radius: 3px;
+}
+
+/* Touch screens: tick boxes and radio buttons large enough to hit. */
+@media (pointer: coarse) {
+  input[type=checkbox], input[type=radio] { width: 20px; height: 20px; }
+  /* A floor for buttons and fields on touch screens. :where() keeps it at zero
+     specificity, so a component that sets its own size still wins. */
+  :where(button, select, input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=hidden])) {
+    min-height: 40px;
+  }
 }

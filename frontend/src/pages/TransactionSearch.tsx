@@ -104,7 +104,7 @@ export default function TransactionSearch() {
               >
                 <td>{formatDate(tx.date)}</td>
                 <td>{tx.accountName}</td>
-                <td>{tx.payee ?? '—'}</td>
+                <td>{tx.payee ?? (tx.transferAccountName ? <em>{tx.amount < 0 ? `Transfer → ${tx.transferAccountName}` : `Transfer ← ${tx.transferAccountName}`}</em> : '—')}</td>
                 <td>{tx.splitCount ? `Split (${tx.splitCount})` : tx.category ?? '—'}</td>
                 <td>{tx.memo ?? ''}</td>
                 <td className={`${styles.right} ${tx.amount < 0 ? styles.negative : ''}`}>

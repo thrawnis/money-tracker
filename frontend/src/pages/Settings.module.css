@@ -712,3 +712,30 @@ p.hint { max-width: 110ch; }
 .manifest { list-style: none; margin: 2px 0; padding: 0; font-size: 13px; }
 .manifest li { margin: 2px 0; }
 .manifestOff { color: var(--c-999999); }
+
+/* Phones: the tabs stay on one row that scrolls sideways (they wrapped onto
+   four rows), with a fade at the edge hinting there's more. */
+@media (max-width: 768px) {
+  .tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    mask-image: linear-gradient(to right, #000 85%, transparent);
+  }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tab { flex: 0 0 auto; white-space: nowrap; padding: 8px 14px; }
+}
+
+/* Touch screens: tabs and buttons big enough to tap. */
+@media (pointer: coarse) {
+  .tab { min-height: 44px; }
+  .btnPrimary, .btnSecondary, .btnDanger { min-height: 44px; }
+  .btnLink { min-height: 36px; padding: 6px 4px; }
+}
+
+@media (max-width: 768px) {
+  .page { padding: 12px 10px; }
+}
+/* A hint inside a settings box is followed by its fields: give it room. */
+.prefGroup > .hint { margin-bottom: 10px; }

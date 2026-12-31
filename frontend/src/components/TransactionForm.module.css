@@ -232,10 +232,12 @@
   background: none;
   border: none;
   cursor: pointer;
-  font-size: 12px;
-  margin-left: 5px;
-  padding: 0 2px;
-  opacity: 0.6;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--c-1a5c99, #1a5c99);
+  margin-left: 6px;
+  padding: 0 4px;
+  opacity: 0.85;
   vertical-align: middle;
   border-radius: 3px;
   transition: opacity 0.1s;
@@ -332,3 +334,20 @@
   color: var(--c-336699);
   cursor: pointer;
 }
+
+/* Phones: every field the full width (they were a mix of narrow and wide). */
+@media (max-width: 768px) {
+  .row > .field, .row > .fieldRelative { flex: 1 1 100%; min-width: 0; }
+  .row > .field > .input, .row > .fieldRelative > .input, .row > .field > .select { width: 100%; }
+}
+
+/* Touch screens: controls big enough to tap. */
+@media (pointer: coarse) {
+  .input, .select { height: auto; min-height: 40px; }
+  .amountModeBtn { min-height: 36px; font-size: 13px; }
+  .btnSave, .btnCancel { min-height: 44px; padding: 8px 22px; font-size: 15px; }
+  .postDateToggle { min-height: 32px; padding: 4px 8px; }
+  .suggestion { min-height: 40px; display: flex; align-items: center; }
+}
+
+.row + .row { margin-top: 8px; }

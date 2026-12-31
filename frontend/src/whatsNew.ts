@@ -19,6 +19,10 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   {
     date: '2026-12-31',
     items: [
+      'Easier to use on phones and tablets: buttons, tick boxes and menu items are bigger and easier to tap; tablets held upright get the slide-out menu so pages use the full width; on phones the register\'s buttons sit in tidy rows, the transaction form uses the full width, Reports has a drop-down to pick a report, and the Settings tabs stay on one row you can swipe.',
+      'The transaction form\'s small icons next to Date and Category now say what they do: "+ post date" and "split".',
+      'The Transactions list now shows transfers as "Transfer → account" instead of a dash.',
+      '"Remember me" is now ticked by default on the sign-in page. Untick it on a shared or public computer.',
       'Transaction details now show where a transaction came from: Bank sync, Imported from a file (with the file name), Created from a recurring bill, or Entered by hand, plus what the bank or file originally said.',
       'Register: a new "Highlight bank-synced transactions" option in the ⚙ menu gives transactions that came in through bank sync a light tint. It\'s off unless you turn it on, and your browser remembers the choice.',
     ],
