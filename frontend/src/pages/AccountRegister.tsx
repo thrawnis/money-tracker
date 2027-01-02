@@ -15,7 +15,7 @@ import { getUpcoming } from '../api/scheduledTransactions';
 import { getPreferences } from '../api/preferences';
 import { getCategories } from '../api/categories';
 import { getInstitutions } from '../api/institutions';
-import type { Account, Transaction, Category, ScheduledTransaction, Institution } from '../types';
+import type { Account, Transaction, Category, ScheduledTransaction, Institution, Payee } from '../types';
 import TransactionForm, { type SplitInput } from '../components/TransactionForm';
 import ReceiptScanner from '../components/ReceiptScanner';
 import ReconcileDialog from '../components/ReconcileDialog';
@@ -25,6 +25,9 @@ import type { ExtractedReceipt } from '../api/receipts';
 import styles from './AccountRegister.module.css';
 import { confirmDialog } from '../utils/dialogs';
 import { applyTag } from '../api/tags';
+import { getImportDrafts, resumeImportDraft, IMPORT_DRAFTS_CHANGED, type ResumedImportDraft } from '../api/import';
+import { getPayees } from '../api/payees';
+import { pendingSyncRows, type PendingSyncRow } from '../utils/pendingSync';
 
 type ApiError = { response?: { data?: { message?: string } } };
 
@@ -200,6 +203,34 @@ export default function AccountRegister() {
     setMarkSynced(on);
     try { localStorage.setItem('mt.registerMarkSynced', String(on)); } catch { /* just for this visit */ }
   };
+  // Bank-synced transactions still waiting for approval, shown in their own colour
+  // (on unless turned off; remembered per browser). Not part of any balance.
+  const [showPending, setShowPending] = useState(() => {
+    try { return localStorage.getItem('mt.registerShowPending') !== 'false'; } catch { return true; }
+  });
+  const toggleShowPending = (on: boolean) => {
+    setShowPending(on);
+    try { localStorage.setItem('mt.registerShowPending', String(on)); } catch { /* just for this visit */ }
+  };
+  const [pendingDraft, setPendingDraft] = useState<{ accountId: number; draft: ResumedImportDraft; payees: Payee[] } | null>(null);
+  const [pendingVersion, setPendingVersion] = useState(0);
+  useEffect(() => {
+    const changed = () => setPendingVersion(v => v + 1);
+    window.addEventListener(IMPORT_DRAFTS_CHANGED, changed);
+    return () => window.removeEventListener(IMPORT_DRAFTS_CHANGED, changed);
+  }, []);
+  // Re-read when the balance changes too: a transaction just added by hand may now match one that's waiting.
+  useEffect(() => {
+    if (!showPending) return;
+    let stale = false;
+    (async () => {
+      const summary = (await getImportDrafts()).find(d => d.fromBankSync && d.accountId === accountId);
+      if (!summary) return null;
+      const [draft, payees] = await Promise.all([resumeImportDraft(summary.id), getPayees()]);
+      return { accountId, draft, payees };
+    })().then(d => { if (!stale) setPendingDraft(d); }).catch(() => { if (!stale) setPendingDraft(null); /* the register works without them */ });
+    return () => { stale = true; };
+  }, [accountId, showPending, accountBalance, pendingVersion]);
   // Seeded from the user's saved preference (Settings → Preferences) below;
   // 31 is the built-in default until that loads or if none was ever set.
   const [futureDays, setFutureDays] = useState(31);
@@ -1458,34 +1489,72 @@ export default function AccountRegister() {
       <td><button className={styles.checkpointDelete} onClick={() => void removeCheckpoint(c)} aria-label={`Delete the reconciliation for ${c.date}`} title="Delete this reconciliation">✕</button></td>
     </tr>
   );
-  const withCheckpoints = (txs: Transaction[]) => {
-    const cps = isDateSort && !filtersActive ? [...(checkpointData?.checkpoints ?? [])] : [];
-    if (cps.length === 0) return txs.map(renderTxRow);
+  // Bank-synced transactions not approved yet: what importing the review now would add.
+  const pendingRows: PendingSyncRow[] = (() => {
+    if (!showPending || !isDateSort || filtersActive || pendingDraft?.accountId !== accountId) return [];
+    const payeesById = new Map(pendingDraft.payees.map(p => [p.id, p]));
+    const labels = new Map(flattenCategories(categories).map(c => [c.id, c.label.replace(': ', ':')]));
+    return pendingSyncRows(pendingDraft.draft, {
+      payeeName: id => payeesById.get(id)?.name,
+      payeeCategory: id => labels.get(payeesById.get(id)?.defaultCategoryId ?? -1),
+    });
+  })();
+  const openPendingReview = () => navigate('/bank-sync/review', { state: { focusDraftId: pendingDraft?.draft.draftId } });
+  const pendingRow = (r: PendingSyncRow) => (
+    <tr key={`pending-${r.key}`} className={styles.pendingRow} onClick={openPendingReview}
+      title="From bank sync, not approved yet. Click to review and import it. It isn't in your balance.">
+      <td className={styles.selectCol}></td>
+      <td><DateCell d={r.date} /></td>
+      <td>
+        {r.payee}
+        <button type="button" className={styles.pendingBadge} onClick={e => { e.stopPropagation(); openPendingReview(); }}>
+          {r.possibleDuplicate ? 'To review · duplicate?' : 'To review'}
+        </button>
+        <span className={styles.mobileSub}>{(r.category || 'No category').replace(/:/g, ':\u200B')}</span>
+      </td>
+      <td className={styles.colCategory}>{r.category}</td>
+      <td className={styles.colMemo}>{r.memo}</td>
+      <td className={`${styles.right} ${r.amount < 0 ? styles.debit : styles.credit}`}>{formatCurrency(r.amount)}</td>
+      <td className={`${styles.right} ${styles.colBalance}`}>—</td>
+      <td className={styles.statusCell}></td>
+      <td></td>
+    </tr>
+  );
+
+  // Rows that aren't transactions, slotted in by date: after that day's
+  // transactions, and a reconciliation after that day's waiting ones too.
+  const withExtras = (txs: Transaction[]) => {
+    const extras = [
+      ...pendingRows.map(r => ({ date: r.date, rank: 0, node: pendingRow(r) })),
+      ...(isDateSort && !filtersActive ? checkpointData?.checkpoints ?? [] : []).map(c => ({ date: c.date, rank: 1, node: checkpointRow(c) })),
+    ].sort((a, b) => a.date.localeCompare(b.date) || a.rank - b.rank);
+    if (extras.length === 0) return txs.map(renderTxRow);
     const eff = (t: Transaction) => t.postDate ?? t.date;
     const out: React.ReactNode[] = [];
     if (isChronologicalAsc) {
-      cps.sort((a, b) => a.date.localeCompare(b.date));
+      // Ones older than everything loaded wait until their neighbours are loaded.
+      if (hasMorePast && txs.length > 0) while (extras.length && extras[0].date < eff(txs[0])) extras.shift();
       for (const t of txs) {
-        while (cps.length && cps[0].date < eff(t)) out.push(checkpointRow(cps.shift()!));
+        while (extras.length && extras[0].date < eff(t)) out.push(extras.shift()!.node);
         out.push(renderTxRow(t));
       }
-      cps.forEach(c => out.push(checkpointRow(c)));
+      extras.forEach(x => out.push(x.node));
     } else {
-      cps.sort((a, b) => b.date.localeCompare(a.date));
+      extras.reverse();
       for (const t of txs) {
-        while (cps.length && cps[0].date >= eff(t)) out.push(checkpointRow(cps.shift()!));
+        while (extras.length && extras[0].date >= eff(t)) out.push(extras.shift()!.node);
         out.push(renderTxRow(t));
       }
-      if (!hasMorePast) cps.forEach(c => out.push(checkpointRow(c)));   // older than everything loaded
+      if (!hasMorePast) extras.forEach(x => out.push(x.node));   // older than everything loaded
     }
     return out;
   };
 
-  const pastRows = restTxs.length === 0 && !initialLoading
+  const pastRows = restTxs.length === 0 && pendingRows.length === 0 && !initialLoading
     ? (futureRealTxs.length === 0 && (
         <tr><td colSpan={9} className={styles.emptyMsg}>No transactions found.</td></tr>
       ))
-    : withCheckpoints(restTxs);
+    : withExtras(restTxs);
 
   // ── Merged future items ──
   // Real future-dated transactions (manual/post-dated entries) and scheduled
@@ -1705,6 +1774,17 @@ export default function AccountRegister() {
                 </label>
                 <p className={styles.settingsHint}>
                   Lists each split's category, memo and amount under the transaction.
+                </p>
+                <label className={styles.settingsRow}>
+                  <input
+                    type="checkbox"
+                    checked={showPending}
+                    onChange={e => toggleShowPending(e.target.checked)}
+                  />
+                  Show bank-synced transactions to review
+                </label>
+                <p className={styles.settingsHint}>
+                  Ones you haven't approved yet, in amber. They aren't in your balance, and show only when sorted by date with no filters.
                 </p>
                 <label className={styles.settingsRow}>
                   <input

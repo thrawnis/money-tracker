@@ -17,6 +17,12 @@ export const WHATS_NEW_DAYS = 14;
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    date: '2027-01-02',
+    items: [
+      'Bank-synced transactions you haven\'t approved yet now show in the account\'s register in amber, marked "To review". They don\'t count in your balance until you import them; click one to open the review. To hide them, untick "Show bank-synced transactions to review" in the ⚙ menu.',
+    ],
+  },
+  {
     date: '2026-12-31',
     items: [
       'Easier to use on phones and tablets: buttons, tick boxes and menu items are bigger and easier to tap; tablets held upright get the slide-out menu so pages use the full width; on phones the register\'s buttons sit in tidy rows, the transaction form uses the full width, Reports has a drop-down to pick a report, and the Settings tabs stay on one row you can swipe.',
